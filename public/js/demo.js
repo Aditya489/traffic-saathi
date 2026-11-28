@@ -56,10 +56,13 @@ const T = {
   sample: L('2 hafte ka sample data (learning skip)', '2 हफ़्ते का सैंपल डेटा (लर्निंग स्किप)', '2 weeks of sample data (skip learning)'),
   sampleOn: L('Sample data loaded hai', 'सैंपल डेटा लोडेड है', 'Sample data is loaded'),
   close: L('Band karo', 'बंद करो', 'Close'),
+  signal: L('Signal pe ruko', 'सिग्नल पे रुको', 'Stop at signal'),
+  moving: L('Gaadi chali', 'गाड़ी चली', 'Car moving'),
+  signalNote: L('Asli app mein GPS speed 0 hone pe pata chalta hai.', 'असली ऐप में GPS स्पीड 0 होने पे पता चलता है।', 'In the real app, GPS speed dropping to 0 detects this.'),
 };
 
 /** Opens the drawer inside the phone. onChange(kind) lets the screen react. */
-export function openDemoDrawer(phone, app, onChange = () => {}) {
+export function openDemoDrawer(phone, app, onChange = () => {}, { driving = false } = {}) {
   phone.querySelector('.scrim')?.remove();
   const scrim = document.createElement('div');
   scrim.className = 'scrim';
@@ -73,6 +76,10 @@ export function openDemoDrawer(phone, app, onChange = () => {}) {
           <button class="opt ${demo.preset === k ? 'on' : ''}" data-preset="${k}"><span>${esc(show(p.label))}</span><span class="dot"></span></button>`).join('')}
         </div>
         <button class="opt ${demo.jam ? 'on' : ''}" data-jam="1"><span>🚦 ${esc(show(T.jam))}<small>${esc(show(T.jamNote))}</small></span><span class="dot"></span></button>
+        ${driving ? `<div class="row">
+          <button class="btn ghost" data-car="signal" style="font-size:15px">🔴 ${esc(show(T.signal))}</button>
+          <button class="btn ghost" data-car="moving" style="font-size:15px">🟢 ${esc(show(T.moving))}</button>
+        </div><p class="note">${esc(show(T.signalNote))}</p>` : ''}
         ${app.profile?.sampleData
           ? `<p class="note">✓ ${esc(show(T.sampleOn))}</p>`
           : `<button class="btn ghost" data-sample="1">${esc(show(T.sample))}</button>`}
@@ -87,6 +94,7 @@ export function openDemoDrawer(phone, app, onChange = () => {}) {
     if (b.dataset.preset) { setPreset(b.dataset.preset); onChange('preset'); }
     if (b.dataset.jam) { demo.jam = !demo.jam; saveDemo(); onChange('jam'); }
     if (b.dataset.sample) { app.profile = await api.post('/api/demo/load'); onChange('sample'); }
+    if (b.dataset.car) { scrim.remove(); onChange(b.dataset.car); return; }
     render();
   });
   phone.appendChild(scrim);

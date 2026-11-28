@@ -52,7 +52,7 @@ test('evening from the office asks, never suggests the office', async () => {
 test('jam status, venting and the one-time jam check-in', async () => {
   startDrive({ sessionId: 'jam', now: WED_AM, from: 'ghar' });
   await talk({ sessionId: 'jam', text: 'haan', now: WED_AM });
-  driveEvent({ sessionId: 'jam', type: 'jam', on: true, now: WED_AM });
+  await driveEvent({ sessionId: 'jam', type: 'jam', on: true, now: WED_AM });
 
   const jam = await talk({ sessionId: 'jam', text: 'kitna time lagega?', now: WED_AM });
   assert.match(jam.line.r, /12 minute ka jam hai, 1.5 km/);
@@ -62,9 +62,9 @@ test('jam status, venting and the one-time jam check-in', async () => {
   assert.doesNotMatch(vent.line.r, /maar|thok|sabak/i); // never sides with the fight
   assert.equal(vent.state.moments, 1);
 
-  const ci = driveEvent({ sessionId: 'jam', type: 'checkin', now: WED_AM });
+  const ci = await driveEvent({ sessionId: 'jam', type: 'checkin', now: WED_AM });
   assert.match(ci.line.r, /Jam lag gaya\? Kuch help chahiye/);
-  assert.equal(driveEvent({ sessionId: 'jam', type: 'checkin', now: WED_AM }).line, undefined); // only once per jam
+  assert.equal((await driveEvent({ sessionId: 'jam', type: 'checkin', now: WED_AM })).line, undefined); // only once per jam
   const no = await talk({ sessionId: 'jam', text: 'nahi', now: WED_AM });
   assert.equal(no.intent, 'checkin_no');
 });
@@ -83,4 +83,98 @@ test('place helpers', () => {
   assert.equal(extractOtherPlace('Bandra West chalo'), 'bandra west');
   assert.equal(matchPlace('ऑफिस चलो'), 'office');
   assert.equal(matchPlace('Powai'), 'office');
+});
+
+// ---------- Phase C: late updates, mishearing, signal, calls, emergency ----------
+async function drivingSession(id) {
+  startDrive({ sessionId: id, now: WED_AM, from: 'ghar' });
+  await talk({ sessionId: id, text: 'haan', now: WED_AM });
+  await driveEvent({ sessionId: id, type: 'jam', on: true, now: WED_AM });
+}
+
+test('"Boss ko bol do 20 minute late" -> preview, confirm, sent only after haan', async () => {
+  await drivingSession('late');
+  const ask = await talk({ sessionId: 'late', text: 'Boss ko bol do 20 minute late', now: WED_AM });
+  assert.match(ask.line.r, /Rahul Mehta ko ye bhejoon\?/);
+  assert.equal(ask.card.type, 'preview');
+  assert.match(ask.card.body, /Adi is stuck in traffic near Ghatkopar–Powai Road\. Running about 20 min late, ETA \d+:\d\d/);
+  const outboxBefore = db().outbox.length;
+  const sent = await talk({ sessionId: 'late', text: 'haan bhej do', now: WED_AM });
+  assert.equal(sent.line.r, 'Bhej diya.');
+  assert.equal(sent.card.type, 'sent');
+  assert.equal(db().outbox.length, outboxBefore + 1);
+});
+
+test('correction mid-action: "Nahi, Mummy ko" updates the preview and asks again', async () => {
+  await drivingSession('fix');
+  await talk({ sessionId: 'fix', text: 'boss ko bata do bees minute late', now: WED_AM });
+  const fixed = await talk({ sessionId: 'fix', text: 'nahi, Mummy ko', now: WED_AM });
+  assert.match(fixed.line.r, /Mummy ko ye bhejoon\?/);
+  assert.match(fixed.card.body, /Lagbhag 20 minute late/); // family gets Hinglish
+  const no = await talk({ sessionId: 'fix', text: 'nahi rehne do', now: WED_AM });
+  assert.equal(no.intent, 'cancel');
+});
+
+test('name variants: "Raahul" and "bos"', async () => {
+  await drivingSession('fuzzy');
+  const a = await talk({ sessionId: 'fuzzy', text: 'Raahul ko msg kar do late', now: WED_AM });
+  assert.equal(a.card?.nickname, 'Boss');
+  await talk({ sessionId: 'fuzzy', text: 'nahi', now: WED_AM });
+  const b = await talk({ sessionId: 'fuzzy', text: 'bos ko bata do aadha ghanta late', now: WED_AM });
+  assert.match(b.card.body, /30 min late/);
+});
+
+test('mishearing ladder: noisy -> two choices -> ready card, offered once at the signal', async () => {
+  await drivingSession('noise');
+  const one = await talk({ sessionId: 'noise', text: 'ko bata do late', now: WED_AM, confidence: 0.4 });
+  assert.match(one.line.r, /Clear nahi sunai diya, bahut shor hai\. Kis ko late bata doon\?/);
+  const two = await talk({ sessionId: 'noise', text: 'hmm kuch', now: WED_AM });
+  assert.match(two.line.r, /Sorry, phir se clear nahi hua\. Rahul Mehta ko ya Mummy ko\?/);
+  assert.equal(two.card.type, 'choices');
+  const three = await talk({ sessionId: 'noise', text: 'zzz', now: WED_AM });
+  assert.match(three.line.r, /Message ready rakha hai/);
+  assert.equal(three.state.ready.type, 'ready');
+
+  const sig = await driveEvent({ sessionId: 'noise', type: 'signal', now: WED_AM });
+  assert.match(sig.line.r, /Signal pe ruke ho\. Rahul Mehta wala message ready hai, ab bhejoon\?/);
+  const again = await driveEvent({ sessionId: 'noise', type: 'signal', now: WED_AM });
+  assert.equal(again.line, undefined); // asked once only
+  const sent = await talk({ sessionId: 'noise', text: 'haan', now: WED_AM });
+  assert.equal(sent.card.type, 'sent');
+  assert.equal(sent.state.ready, null);
+});
+
+test('ready card disappears when the car moves after the signal', async () => {
+  await drivingSession('move');
+  await talk({ sessionId: 'move', text: 'boss ko bata do late', now: WED_AM });
+  await talk({ sessionId: 'move', text: 'umm', now: WED_AM });
+  await talk({ sessionId: 'move', text: 'umm', now: WED_AM });
+  await driveEvent({ sessionId: 'move', type: 'signal', now: WED_AM });
+  await talk({ sessionId: 'move', text: 'nahi', now: WED_AM });
+  const moved = await driveEvent({ sessionId: 'move', type: 'moving', now: WED_AM });
+  assert.equal(moved.state.ready, null);
+});
+
+test('calls need a clear haan; emergency never dials by itself', async () => {
+  await drivingSession('call');
+  const ask = await talk({ sessionId: 'call', text: 'Mummy ko call karo', now: WED_AM });
+  assert.match(ask.line.r, /Mummy ko call karoon\?/);
+  const yes = await talk({ sessionId: 'call', text: 'haan', now: WED_AM });
+  assert.equal(yes.card.type, 'calling');
+
+  const sos = await talk({ sessionId: 'call', text: 'accident ho gaya', now: WED_AM });
+  assert.equal(sos.card.type, 'emergency');
+  const ok = await talk({ sessionId: 'call', text: 'main theek hoon', now: WED_AM });
+  assert.equal(ok.intent, 'emergency_ok');
+  await talk({ sessionId: 'call', text: 'lag gayi yaar', now: WED_AM });
+  const call112 = await talk({ sessionId: 'call', text: 'haan call karo', now: WED_AM });
+  assert.equal(call112.card.to, '112');
+});
+
+test('silence after a question cancels it quietly', async () => {
+  await drivingSession('quiet');
+  await talk({ sessionId: 'quiet', text: 'boss ko bata do late', now: WED_AM });
+  await driveEvent({ sessionId: 'quiet', type: 'timeout', now: WED_AM });
+  const later = await talk({ sessionId: 'quiet', text: 'haan', now: WED_AM });
+  assert.notEqual(later.card?.type, 'sent');
 });

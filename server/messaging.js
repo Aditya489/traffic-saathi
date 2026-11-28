@@ -24,7 +24,7 @@ export async function deliver(contact, body) {
   const entry = { id: newId('m'), to: contact.name, phone: contact.phone || '', body, at: new Date().toISOString() };
 
   if (!smsConfigured()) {
-    Object.assign(entry, { status: 'saved', note: 'SMS key not set - kept in outbox' });
+    Object.assign(entry, { status: 'saved', note: 'Demo: simulated, not actually sent (SMS key not set)' });
   } else if (!contact.phone) {
     Object.assign(entry, { status: 'saved', note: 'No phone number saved for this contact' });
   } else {

@@ -2,7 +2,6 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, resetAll } from './store.js';
-import { handle } from './brain.js';
 import { snapshot } from './traffic.js';
 import { smsConfigured } from './messaging.js';
 import { claudeConfigured } from './llm.js';
@@ -66,31 +65,19 @@ app.post('/api/drive/start', (req, res) => {
 
 app.post('/api/drive/talk', async (req, res) => {
   try {
-    res.json(await driveTalk({ sessionId: req.body?.sessionId, text: String(req.body?.text || '').slice(0, 500), now: clockFrom(req.body) }));
+    res.json(await driveTalk({ sessionId: req.body?.sessionId, text: String(req.body?.text || '').slice(0, 500), now: clockFrom(req.body), confidence: req.body?.confidence }));
   } catch (err) {
     console.error('[drive]', err);
     res.status(500).json({ line: { r: 'Kuch gadbad ho gayi, phir se boliye.', d: 'कुछ गड़बड़ हो गई, फिर से बोलिए।', e: 'Something went wrong, please say that again.' } });
   }
 });
 
-app.post('/api/drive/event', (req, res) => {
-  const out = driveEvent({ sessionId: req.body?.sessionId, type: String(req.body?.type || ''), on: req.body?.on, now: clockFrom(req.body) });
+app.post('/api/drive/event', async (req, res) => {
+  const out = await driveEvent({ sessionId: req.body?.sessionId, type: String(req.body?.type || ''), on: req.body?.on, now: clockFrom(req.body) });
   res.status(out.error ? 404 : 200).json(out);
 });
 
 app.post('/api/drive/end', (req, res) => res.json(endDriveById(req.body?.sessionId, clockFrom(req.body))));
-
-// ---- The voice loop: one sentence in, one spoken reply out (drive mode) ----
-app.post('/api/talk', async (req, res) => {
-  const text = String(req.body?.text || '').slice(0, 500);
-  const lang = req.body?.lang === 'en-IN' ? 'en-IN' : 'hi-IN';
-  try {
-    res.json(await handle({ sessionId: req.body?.sessionId, text, lang }));
-  } catch (err) {
-    console.error('[talk]', err);
-    res.status(500).json({ reply: lang === 'hi-IN' ? 'कुछ गड़बड़ हो गई, फिर से बोलिए।' : 'Something went wrong, please try again.' });
-  }
-});
 
 app.get('/api/traffic', (_req, res) => res.json(snapshot()));
 app.get('/api/outbox', (_req, res) => res.json(db().outbox));

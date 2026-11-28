@@ -30,6 +30,28 @@ const T = {
   micBlocked: L('Mic allowed nahi hai. Address bar mein 🔒 se allow karo.', 'माइक की अनुमति नहीं है। एड्रेस बार में 🔒 से अनुमति दो।', 'The microphone is blocked. Allow it from the 🔒 in the address bar.'),
   noSpeech: L('Is browser mein awaaz se baat nahi ho sakti. Chrome ya Edge kholo.', 'इस ब्राउज़र में आवाज़ से बात नहीं हो सकती। Chrome या Edge खोलो।', "This browser can't listen. Open Chrome or Edge."),
   sayWhere: L('Ya tap karo:', 'या टैप करो:', 'Or tap:'),
+  to: L('To', 'किसको', 'To'),
+  waPreview: L('WhatsApp preview', 'WhatsApp प्रीव्यू', 'WhatsApp preview'),
+  liveLoc: L('Live location dekho', 'लाइव लोकेशन देखो', 'See live location'),
+  via: L('via Traffic Saathi', 'Traffic Saathi से', 'via Traffic Saathi'),
+  no: L('Nahi', 'नहीं', 'No'),
+  yesSend: L('Haan, bhejo', 'हाँ, भेजो', 'Yes, send'),
+  backup: L("Buttons sirf backup hain, bas 'haan' bolo", "बटन सिर्फ़ बैकअप हैं, बस 'हाँ' बोलो", "Buttons are only a backup, just say 'yes'"),
+  sentTitle: L('Bhej diya', 'भेज दिया', 'Sent'),
+  readyTitle: L('Ready to send', 'भेजने को तैयार', 'Ready to send'),
+  send: L('Bhejo', 'भेजो', 'Send'),
+  leaveIt: L('Rehne do', 'रहने दो', 'Leave it'),
+  readyNote: L("Bas 'haan' bolo. Gaadi chalte hi ye card hat jayega.", "बस 'हाँ' बोलो। गाड़ी चलते ही ये कार्ड हट जाएगा।", "Just say 'yes'. This card goes away once the car moves."),
+  signal: L('Gaadi ruki hai · signal · Saibaba Nagar junction · 0 km/h', 'गाड़ी रुकी है · सिग्नल · साईबाबा नगर जंक्शन · 0 km/h', 'Car stopped · signal · Saibaba Nagar junction · 0 km/h'),
+  callQ: L('Call karoon?', 'कॉल करूँ?', 'Call?'),
+  yesCall: L('Haan, call karo', 'हाँ, कॉल करो', 'Yes, call'),
+  calling: L('Call lag raha hai…', 'कॉल लग रहा है…', 'Calling…'),
+  demoCall: L('Demo: asli call nahi lagega', 'डेमो: असली कॉल नहीं लगेगा', 'Demo: no real call is made'),
+  hangUp: L('Call kaato', 'कॉल काटो', 'Hang up'),
+  sosTitle: L('Aap theek ho?', 'आप ठीक हो?', 'Are you okay?'),
+  sosCall: L('Haan, 112 call karo', 'हाँ, 112 कॉल करो', 'Yes, call 112'),
+  sosOk: L('Main theek hoon', 'मैं ठीक हूँ', "I'm okay"),
+  sosNote: L('Saathi kabhi khud call nahi karta. Sirf aapke "haan" pe.', 'साथी कभी ख़ुद कॉल नहीं करता। सिर्फ़ आपके "हाँ" पे।', 'Saathi never calls on its own. Only on your "yes".'),
 };
 
 const PLACE_ICON = { ghar: '🏠', office: '💼', p3: '⭐' };
@@ -59,14 +81,17 @@ export function driveScreen(root, app) {
     </div>
     <div class="banner jam-banner" hidden></div>
     <div class="banner info-banner" hidden></div>
+    <div class="banner signal-banner" hidden></div>
     <div class="ring-wrap">
       <span class="face-slot"></span>
       <div class="ring-label" aria-live="polite"></div>
     </div>
     <div class="captions"></div>
+    <div class="action-card" hidden></div>
     <div class="dest-card" hidden></div>
     <div class="place-picks" hidden></div>
-    <div class="mic-warn" hidden></div>`;
+    <div class="mic-warn" hidden></div>
+    <div class="overlay" hidden></div>`;
   root.appendChild(scr);
 
   const $ = (s) => scr.querySelector(s);
@@ -105,6 +130,74 @@ export function driveScreen(root, app) {
       $('.place-picks').hidden = false;
       $('.place-picks').innerHTML = `<p class="note">${esc(show(T.places))}</p><div class="chips">${picks}</div>`;
     }
+    $('.signal-banner').hidden = !state.stopped;
+    $('.signal-banner').textContent = '🔴 ' + show(T.signal);
+    if (cardShown?.type === 'ready' && !state.ready) renderCard(null);
+    else renderReady();
+  }
+
+  let cardShown = null;
+
+  /** Cards for messages and calls. Every button is a backup for saying it. */
+  function renderCard(card) {
+    const box = $('.action-card');
+    if (!card || card.type === 'clear') {
+      cardShown = null;
+      // Only an explicit "clear" (e.g. "main theek hoon") closes the SOS / call screen.
+      if (card?.type === 'clear') $('.overlay').hidden = true;
+      box.hidden = true;
+      return renderReady();
+    }
+    if (card.type === 'calling' || card.type === 'emergency') return renderOverlay(card);
+    cardShown = card;
+    box.hidden = false;
+    const who = esc(card.to) + (card.nickname ? ' (' + esc(card.nickname) + ')' : '');
+    const initial = esc((card.to || '?').trim()[0] || '?');
+    const msg = '<div class="wa"><div class="wa-body">' + esc(card.body) + '</div>'
+      + '<div class="wa-link">📍 ' + esc(show(T.liveLoc)) + '</div><div class="wa-via">' + esc(show(T.via)) + '</div></div>';
+    const yesNo = (yes, no) => '<div class="row"><button class="btn ghost" data-say="nahi">' + esc(show(no)) + '</button><button class="btn" data-say="haan">' + esc(show(yes)) + '</button></div>';
+    if (card.type === 'preview') {
+      box.innerHTML = '<div class="card-row"><span class="avatar-sm">' + initial + '</span><div><b>' + esc(show(T.to)) + ': ' + who + '</b><div class="note">' + esc(show(T.waPreview)) + '</div></div></div>'
+        + msg + yesNo(T.yesSend, T.no) + '<p class="note center">' + esc(show(T.backup)) + '</p>';
+    } else if (card.type === 'sent') {
+      box.innerHTML = '<div class="card-row"><span class="avatar-sm ok">✓</span><div><b>' + esc(show(T.sentTitle)) + ' · ' + who + '</b><div class="note">' + esc(card.note || '') + '</div></div></div>' + msg;
+      setTimeout(() => { if (cardShown === card) renderCard(null); }, 9000);
+    } else if (card.type === 'ready') {
+      box.innerHTML = '<div class="card-row"><span class="avatar-sm">' + initial + '</span><div><b>' + who + '</b><div class="note">' + esc(show(T.readyTitle)) + '</div></div></div>'
+        + '<div class="wa"><div class="wa-body">' + esc(card.body) + '</div></div>'
+        + (card.atSignal
+          ? yesNo(T.yesSend, T.leaveIt) + '<p class="note center">' + esc(show(T.readyNote)) + '</p>'
+          : '<button class="btn" data-act="send-ready">' + esc(show(T.send)) + '</button>');
+    } else if (card.type === 'choices') {
+      box.innerHTML = '<div class="choices">' + card.options.map((o) => '<button class="btn choice" data-say="' + esc(o.label) + '">' + esc(o.label) + '<small>' + esc(o.nickname) + '</small></button>').join('') + '</div>';
+    } else if (card.type === 'call_confirm') {
+      box.innerHTML = '<div class="card-row"><span class="avatar-sm">📞</span><div><b>' + who + '</b><div class="note">' + esc(show(T.callQ)) + '</div></div></div>' + yesNo(T.yesCall, T.no);
+    }
+  }
+
+  /** The ready-to-send card stays on screen until it's sent or the car moves on. */
+  function renderReady() {
+    if (cardShown) return;
+    if (!state?.ready) { $('.action-card').hidden = true; return; }
+    renderCard(state.ready);
+  }
+
+  function renderOverlay(card) {
+    const o = $('.overlay');
+    o.hidden = false;
+    if (card.type === 'emergency') {
+      o.className = 'overlay sos';
+      o.innerHTML = '<div class="ov-icon">🆘</div><h2>' + esc(show(T.sosTitle)) + '</h2>'
+        + '<button class="btn danger" data-say="haan, 112 call karo">' + esc(show(T.sosCall)) + '</button>'
+        + '<button class="btn ghost" data-say="main theek hoon">' + esc(show(T.sosOk)) + '</button>'
+        + '<p class="note center">' + esc(show(T.sosNote)) + '</p>';
+    } else {
+      o.className = 'overlay call';
+      o.innerHTML = '<div class="ov-icon">📞</div><h2>' + esc(card.to) + '</h2><p>' + esc(show(T.calling)) + '</p>'
+        + '<p class="note center">' + esc(show(T.demoCall)) + '</p>'
+        + '<button class="btn danger" data-act="hangup">' + esc(show(T.hangUp)) + '</button>';
+      setTimeout(() => { if (!o.hidden && o.classList.contains('call')) o.hidden = true; }, card.emergency ? 20000 : 8000);
+    }
   }
 
   function renderCaptions() {
@@ -134,25 +227,30 @@ export function driveScreen(root, app) {
   }
 
   // ---------- talking to the server ----------
-  async function send(text) {
+  async function send(text, confidence = 0) {
     mode = 'busy';
     addYou(text);
     label('thinking');
     setState('thinking');
     let out;
     try {
-      out = await api.post('/api/drive/talk', { sessionId, text, clock: now().toISOString() });
+      out = await api.post('/api/drive/talk', { sessionId, text, confidence, clock: now().toISOString() });
     } catch {
       out = { line: L('Server se baat nahi ho payi.', 'सर्वर से बात नहीं हो पाई।', "Couldn't reach the server."), expect: false };
     }
     setState('idle');
     if (!alive) return;
     if (out.state) { state = out.state; renderState(); }
+    if (out.card) renderCard(out.card);
+    else if (cardShown && cardShown.type !== 'sent') renderCard(null);
     await saathiSays(out.line, out.source);
     if (out.end) { finish(); return; }
-    mode = out.expect ? 'open' : 'waiting';
+    mode = out.expect || sosOpen() ? 'open' : 'waiting';
     scheduleCheckin();
   }
+
+  /** While the SOS screen is up, Saathi listens for a plain yes/no - no wake word. */
+  const sosOpen = () => !$('.overlay').hidden && $('.overlay').classList.contains('sos');
 
   // ---------- the listening loop ----------
   async function loop() {
@@ -161,6 +259,7 @@ export function driveScreen(root, app) {
         const p = proactive;
         proactive = null;
         if (p.state) { state = p.state; renderState(); }
+        if (p.card) renderCard(p.card);
         await saathiSays(p.line);
         mode = p.expect ? 'open' : 'waiting';
         continue;
@@ -178,8 +277,20 @@ export function driveScreen(root, app) {
         }
         if (!alive) return;
         if (mode !== 'open') continue; // a tap took over
-        if (!h) { mode = 'waiting'; label('waiting'); continue; } // silence cancels quietly
-        await send(h.text);
+        if (!h && sosOpen()) continue; // keep listening during an emergency
+        if (!h) {
+          // 8 seconds of silence cancels the question quietly.
+          mode = 'waiting';
+          label('waiting');
+          api.post('/api/drive/event', { sessionId, type: 'timeout', clock: now().toISOString() }).then((o) => {
+            if (!o?.state) return;
+            state = o.state;
+            if (cardShown && !['ready', 'sent'].includes(cardShown.type)) renderCard(null);
+            renderState();
+          }).catch(() => {});
+          continue;
+        }
+        await send(h.text, h.confidence);
         continue;
       }
 
@@ -191,7 +302,7 @@ export function driveScreen(root, app) {
       if (!WAKE.test(h.text)) continue;
       const rest = h.text.replace(WAKE, ' ').replace(/^[\s,.!?।]+|[\s,.!?।]+$/g, '');
       if (rest.length > 1) {
-        await send(rest);
+        await send(rest, h.confidence);
       } else {
         await saathiSays(L('Haan, boliye?', 'हाँ, बोलिए?', 'Yes, tell me?'));
         mode = 'open';
@@ -225,6 +336,17 @@ export function driveScreen(root, app) {
         if (mode === 'waiting') stopListening(); // let the loop speak now
       }
     }, CHECKIN_AFTER_MS);
+  }
+
+  async function carEvent(type) {
+    const out = await api.post('/api/drive/event', { sessionId, type, clock: now().toISOString() }).catch(() => null);
+    if (!out) return;
+    if (out.state) { state = out.state; renderState(); }
+    if (out.card && !out.line) renderCard(out.card);
+    if (out.line) {
+      proactive = out;
+      if (mode === 'waiting' || mode === 'open') stopListening();
+    }
   }
 
   async function setJam(on) {
@@ -293,11 +415,15 @@ export function driveScreen(root, app) {
       return;
     }
     if (b.dataset.act === 'end') endNow();
+    if (b.dataset.say) { stopListening(); stopSpeaking(); send(b.dataset.say, 1); return; }
+    if (b.dataset.act === 'send-ready') { stopListening(); carEvent('send_ready'); return; }
+    if (b.dataset.act === 'hangup') { $('.overlay').hidden = true; return; }
     if (b.dataset.act === 'demo') {
       openDemoDrawer(app.phone, app, (kind) => {
         if (kind === 'jam') setJam(demo.jam);
+        if (kind === 'signal' || kind === 'moving') carEvent(kind);
         if (kind === 'preset' || kind === 'sample') { saveDemo(); endQuietlyAndRestart(); }
-      });
+      }, { driving: true });
     }
     if (b.dataset.place) {
       stopListening();

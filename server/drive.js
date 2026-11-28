@@ -8,6 +8,8 @@ import { db, save, newId } from './store.js';
 import { factorAt } from './traffic.js';
 import { learningDay, LEARNING_DAYS } from './summary.js';
 import { chat, claudeConfigured } from './llm.js';
+import { deliver } from './messaging.js';
+import { findMinutes } from './intents.js';
 import { translit, titleCase, hasDevanagari } from '../public/js/translit.js';
 
 const L = (r, d, e) => ({ r, d, e: e ?? r });
@@ -95,7 +97,14 @@ function publicState(s, now) {
     jam: s.jamOn ? { min: 12, km: 1.5, road: jamRoad(s) } : null,
     evidence: s.evidence || null,
     moments: s.moments,
+    stopped: Boolean(s.stopped),
+    ready: s.ready ? cardFor('ready', s.ready.contactId, s.ready.body) : null,
   };
+}
+
+function cardFor(type, contactId, body, extra = {}) {
+  const c = db().contacts.find((x) => x.id === contactId);
+  return { type, to: c ? tt(c.name) : '', nickname: c?.nickname || '', body, ...extra };
 }
 
 function jamRoad(s) {
@@ -130,8 +139,29 @@ const T = {
   notUnderstood: L('Ye abhi samajh nahi aaya.', 'ये अभी समझ नहीं आया।', "I didn't get that one yet."),
   keyNotSet: 'Claude key not set - built-in commands only',
   soonMusic: L('Gaana bajana agle update mein aa raha hai.', 'गाना बजाना अगले अपडेट में आ रहा है।', 'Playing music arrives in the next update.'),
-  soonSend: L('Late update bhejna agle update mein aa raha hai.', 'लेट अपडेट भेजना अगले अपडेट में आ रहा है।', 'Sending late updates arrives in the next update.'),
   emergency: L('Aap theek ho? Zarurat ho toh 112 call karoon?', 'आप ठीक हो? ज़रूरत हो तो 112 कॉल करूँ?', 'Are you okay? Shall I call 112?'),
+  emergencyCall: L('112 call laga raha hoon. Gaadi side mein roko, main saath hoon.', '112 कॉल लगा रहा हूँ। गाड़ी साइड में रोको, मैं साथ हूँ।', "Calling 112. Pull over to the side, I'm with you."),
+  emergencyOk: L('Shukar hai. Aaram se, main saath hoon.', 'शुक्र है। आराम से, मैं साथ हूँ।', "Thank goodness. Take it easy, I'm with you."),
+  sosWaiting: L("Main yahin hoon. 112 ke liye 'haan' bolo ya button dabao.", "मैं यहीं हूँ। 112 के लिए 'हाँ' बोलो या बटन दबाओ।", "I'm right here. Say 'yes' or press the button for 112."),
+  emergencyAgain: L('Aap theek ho? Haan ya nahi boliye.', 'आप ठीक हो? हाँ या नहीं बोलिए।', 'Are you okay? Say yes or no.'),
+
+  // Late updates and calls - never sent without a clear "haan".
+  askSend: (c) => cat(L('', '', 'Send this to'), c, L('ko ye bhejoon?', 'को ये भेजूँ?', '?')),
+  sent: L('Bhej diya.', 'भेज दिया।', 'Sent.'),
+  cancelled: L('Theek hai, nahi bheja.', 'ठीक है, नहीं भेजा।', "Okay, I didn't send it."),
+  sendUnclear: (c) => cat(L('Clear nahi sunai diya, bahut shor hai.', 'क्लियर नहीं सुनाई दिया, बहुत शोर है।', "I couldn't hear clearly, it's very noisy."), L('', '', 'Send it to'), c, L('ko bhejoon? Haan ya nahi?', 'को भेजूँ? हाँ या नहीं?', '? Yes or no?')),
+  whoNoisy: L('Clear nahi sunai diya, bahut shor hai. Kis ko late bata doon?', 'क्लियर नहीं सुनाई दिया, बहुत शोर है। किस को लेट बता दूँ?', "I couldn't hear clearly, it's very noisy. Who should I tell you're late?"),
+  who: (names) => cat(L('Kisko bataun?', 'किसको बताऊँ?', 'Who should I tell?'), names, L('?', '?', '?')),
+  whoTwo: (a, b) => cat(L('Sorry, phir se clear nahi hua.', 'सॉरी, फिर से क्लियर नहीं हुआ।', "Sorry, still couldn't make it out."), a, L('ko ya', 'को या', 'or'), b, L('ko?', 'को?', '?')),
+  readyKept: L("Shor bahut hai. Message ready rakha hai, signal pe 'haan' bolo ya ek tap kar do.", "शोर बहुत है। मैसेज रेडी रखा है, सिग्नल पे 'हाँ' बोलो या एक टैप कर दो।", "It's too noisy. The message is ready; say 'yes' at the signal or tap once."),
+  signalOffer: (c) => cat(L('Signal pe ruke ho.', 'सिग्नल पे रुके हो।', "You're stopped at a signal."), c, L('wala message ready hai, ab bhejoon?', 'वाला मैसेज रेडी है, अब भेजूँ?', "'s message is ready, send it now?")),
+  cardStays: L('Theek hai, card yahin rakha hai.', 'ठीक है, कार्ड यहीं रखा है।', "Okay, the card stays right here."),
+  noContacts: L('Koi contact saved nahi hai. Home pe menu se setup mein jod lo.', 'कोई कॉन्टैक्ट सेव नहीं है। होम पे मेन्यू से सेटअप में जोड़ लो।', 'No contacts are saved. Add some from the Home menu, in setup.'),
+  askCall: (c) => cat(L('', '', 'Call'), c, L('ko call karoon?', 'को कॉल करूँ?', '?')),
+  calling: (c) => cat(L('', '', 'Calling'), c, L('ko call laga raha hoon.', 'को कॉल लगा रहा हूँ।', '.')),
+  whoCall: (names) => cat(L('Kisko call karoon?', 'किसको कॉल करूँ?', 'Who should I call?'), names, L('?', '?', '?')),
+  callCancelled: L('Theek hai, call nahi kiya.', 'ठीक है, कॉल नहीं किया।', "Okay, I won't call."),
+  later: L('Koi baat nahi, baad mein dekh lenge.', 'कोई बात नहीं, बाद में देख लेंगे।', "No problem, we'll do it later."),
   arrived: (place) => cat(place, L('pahunch gaye! Aaj ka safar save kar diya.', 'पहुँच गए! आज का सफ़र सेव कर दिया।', 'reached! Saved today\'s trip.')),
   arrivedNoDest: L('Pahunch gaye! Aaj ka safar save kar diya.', 'पहुँच गए! आज का सफ़र सेव कर दिया।', "You've arrived! Saved today's trip."),
 };
@@ -155,6 +185,159 @@ const JAM_QUESTION = ['kitna time', 'kitni der', 'kab tak', 'how long', 'kitna j
 const EMERGENCY = ['accident', 'lag gayi', 'lag gaya', 'chot', 'takkar', 'thok diya', 'crash', 'injur', 'hurt', 'एक्सीडेंट', 'चोट', 'टक्कर', 'लग गई', 'लग गया'];
 const GO_WORDS = ['chalo', 'chalte', 'chalna', 'jaana', 'jana', 'le chalo', 'change', 'badal', 'चलो', 'चलना', 'जाना', 'बदल'];
 const has = (n, words) => words.some((w) => n.includes(w));
+
+// ---------- late updates and calls ----------
+const TELL = ['bata do', 'batao', 'bata de', 'bol do', 'bolo', 'bol de', 'keh do', 'inform', 'tell', 'message', 'msg', 'text', 'sms', 'update', 'bhej',
+  'बता दो', 'बताओ', 'बता दे', 'बोल दो', 'बोलो', 'कह दो', 'मैसेज', 'भेज'];
+const LATE = ['late', 'der', 'लेट', 'देर'];
+const CALL = ['call', 'phone kar', 'phone laga', 'phone karo', 'baat karao', 'कॉल', 'फ़ोन', 'फोन'];
+
+function lev(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 1) return 2;
+  const dp = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 1; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+    dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  }
+  return dp[m][n];
+}
+
+/** Saved contact named in the sentence - also "Raahul", "bos", or Devanagari "राहुल". */
+export function findContactFuzzy(text) {
+  const n = normalize(text);
+  const roman = ` ${translit(n).toLowerCase().replace(/\s+/g, ' ').trim()} `;
+  const tokens = roman.trim().split(' ').filter((t) => t.length >= 3);
+  const contacts = db().contacts;
+  for (const c of contacts) {
+    const names = [c.nickname, c.name, ...(c.aliases || [])].filter(Boolean).map((a) => String(a).toLowerCase());
+    const romanNames = names.map((a) => translit(a).toLowerCase());
+    if ([...names, ...romanNames].some((a) => n.includes(` ${a} `) || roman.includes(` ${a} `))) return c;
+  }
+  for (const c of contacts) {
+    const words = [c.nickname, c.name].filter(Boolean).flatMap((a) => translit(String(a)).toLowerCase().split(' ')).filter((w) => w.length >= 4);
+    if (tokens.some((t) => words.some((w) => lev(t, w) <= 1))) return c;
+  }
+  return null;
+}
+
+const contactLine = (c) => said(c.name);
+
+function lateMinutes(s, text, now) {
+  const m = findMinutes(normalize(text));
+  if (m) return m;
+  if (s.jamOn) return 15;
+  const base = ROUTE_BASE[`${s.from}-${s.dest}`] || 30;
+  return Math.max(10, Math.ceil((driveMinutes(s, now) - base) / 5) * 5);
+}
+
+function messageBody(s, c, minutes, now) {
+  const me = tt(db().profile.name || 'Driver');
+  const road = jamRoad(s);
+  const eta = s.dest ? etaAt(now, driveMinutes(s, now)) : etaAt(now, minutes + 15);
+  const english = db().profile.reply === 'en' || /boss|manager|sir/i.test(c.nickname || '');
+  return english
+    ? `${me} is stuck in traffic${road ? ` near ${road}` : ''}. Running about ${minutes} min late, ETA ${eta}.`
+    : `${me} traffic mein hai${road ? `, ${road} ke paas` : ''}. Lagbhag ${minutes} minute late, ETA ${eta}.`;
+}
+
+function proposeSend(s, c, minutes, now) {
+  const body = messageBody(s, c, minutes, now);
+  s.pending = { type: 'send', contactId: c.id, minutes, body, tries: 0 };
+  return { line: T.askSend(contactLine(c)), expect: true, intent: 'send_late', card: cardFor('preview', c.id, body) };
+}
+
+function proposeCall(s, c) {
+  s.pending = { type: 'call', contactId: c.id, tries: 0 };
+  return { line: T.askCall(contactLine(c)), expect: true, intent: 'call', card: cardFor('call_confirm', c.id, '') };
+}
+
+async function doSend(s, contactId, body) {
+  const c = db().contacts.find((x) => x.id === contactId);
+  s.pending = null;
+  s.ready = null;
+  if (!c) return { line: T.noContacts, expect: false, intent: 'send_late' };
+  const entry = await deliver(c, body);
+  return { line: T.sent, expect: false, intent: 'sent', card: cardFor('sent', c.id, body, { status: entry.status, note: entry.note }) };
+}
+
+function keepReady(s, contactId, body) {
+  s.pending = null;
+  s.ready = { contactId, body, offered: false };
+  return { line: T.readyKept, expect: false, intent: 'ready', card: cardFor('ready', contactId, body) };
+}
+
+function namesLine(contacts) {
+  const names = contacts.map((c) => contactLine(c));
+  if (names.length <= 1) return names[0] || L('', '', '');
+  return cat(...names.slice(0, -1).flatMap((x, i) => (i ? [L(',', ',', ','), x] : [x])), L('ya', 'या', 'or'), names[names.length - 1]);
+}
+
+function startUpdate(s, text, n, now, confidence, kind) {
+  const contacts = db().contacts;
+  if (!contacts.length) return { line: T.noContacts, expect: false, intent: kind };
+  const c = findContactFuzzy(text);
+  if (c) return kind === 'call' ? proposeCall(s, c) : proposeSend(s, c, lateMinutes(s, text, now), now);
+  s.pending = { type: 'pick', kind, minutes: kind === 'send' ? lateMinutes(s, text, now) : null, tries: 0 };
+  if (kind === 'call') return { line: T.whoCall(namesLine(contacts.slice(0, 3))), expect: true, intent: 'call' };
+  // Half-heard ("...ko bata do... late...") sounds like noise; a clear sentence just needs a name.
+  const noisy = confidence > 0 && confidence < 0.6;
+  return { line: noisy ? T.whoNoisy : T.who(namesLine(contacts.slice(0, 3))), expect: true, intent: 'send_late' };
+}
+
+/** Saathi asked something about a message or call; this is the answer. */
+async function answerPending(s, text, now) {
+  const p = s.pending;
+  const yn = parse(text, [], { awaiting: 'x' }).intent;
+  const c = findContactFuzzy(text);
+
+  if (p.type === 'send') {
+    if (c && c.id !== p.contactId) return proposeSend(s, c, p.minutes, now); // "Nahi, Mummy ko"
+    if (yn === 'yes') return doSend(s, p.contactId, p.body);
+    if (yn === 'no') {
+      s.pending = null;
+      if (p.atSignal) return { line: T.cardStays, expect: false, intent: 'cancel' };
+      return { line: T.cancelled, expect: false, intent: 'cancel' };
+    }
+    p.tries++;
+    if (p.atSignal) { s.pending = null; return { line: T.cardStays, expect: false, intent: 'ready' }; }
+    if (p.tries === 1) {
+      const pc = db().contacts.find((x) => x.id === p.contactId);
+      return { line: T.sendUnclear(contactLine(pc)), expect: true, intent: 'send_late', card: cardFor('preview', p.contactId, p.body) };
+    }
+    return keepReady(s, p.contactId, p.body); // never a third time
+  }
+
+  if (p.type === 'pick') {
+    if (c) return p.kind === 'call' ? proposeCall(s, c) : proposeSend(s, c, p.minutes || lateMinutes(s, text, now), now);
+    if (yn === 'no') { s.pending = null; return { line: p.kind === 'call' ? T.callCancelled : T.cancelled, expect: false, intent: 'cancel' }; }
+    p.tries++;
+    const [a, b] = db().contacts;
+    if (p.tries === 1 && a && b) {
+      return {
+        line: T.whoTwo(contactLine(a), contactLine(b)), expect: true, intent: 'pick',
+        card: { type: 'choices', options: [a, b].map((x) => ({ id: x.id, label: tt(x.name), nickname: x.nickname })) },
+      };
+    }
+    s.pending = null;
+    if (p.kind === 'send' && a) return keepReady(s, a.id, messageBody(s, a, p.minutes || 15, now));
+    return { line: T.later, expect: false, intent: 'cancel' };
+  }
+
+  if (p.type === 'call') {
+    if (c && c.id !== p.contactId) return proposeCall(s, c);
+    const pc = db().contacts.find((x) => x.id === p.contactId);
+    if (yn === 'yes') { s.pending = null; return { line: T.calling(contactLine(pc)), expect: false, intent: 'calling', card: cardFor('calling', pc.id, '', { number: pc.phone }) }; }
+    if (yn === 'no') { s.pending = null; return { line: T.callCancelled, expect: false, intent: 'cancel' }; }
+    p.tries++;
+    if (p.tries === 1) return { line: T.askCall(contactLine(pc)), expect: true, intent: 'call' };
+    s.pending = null;
+    return { line: T.later, expect: false, intent: 'cancel' };
+  }
+  s.pending = null;
+  return null;
+}
 
 // ---------- session lifecycle ----------
 export function startDrive({ sessionId, now = new Date(), from }) {
@@ -226,25 +409,46 @@ function ventLine(s, n) {
 }
 
 /** One spoken sentence in, one reply out. */
-export async function talk({ sessionId, text, now = new Date() }) {
+export async function talk({ sessionId, text, now = new Date(), confidence = 0 }) {
   const s = getSession(sessionId);
   if (!s) return { line: T.notUnderstood, expect: false, error: 'no-drive' };
   const n = normalize(text);
-  const out = await route(s, text, n, now);
+  const out = await route(s, text, n, now, Number(confidence) || 0);
   s.history.push({ role: 'user', content: String(text) }, { role: 'assistant', content: out.line.r });
   s.history = s.history.slice(-12);
   if (out.line && s.dest) s.firstHintDone = true;
   return { ...out, state: publicState(s, now) };
 }
 
-async function route(s, text, n, now) {
+async function route(s, text, n, now, confidence) {
   // Safety first, always.
   if (has(n, EMERGENCY)) {
-    s.pending = 'emergency';
-    return { line: T.emergency, expect: true, intent: 'emergency' };
+    s.pending = { type: 'emergency', tries: 0 };
+    return { line: T.emergency, expect: true, intent: 'emergency', card: { type: 'emergency' } };
   }
 
-  if (s.pending === 'checkin') {
+  if (s.pending?.type === 'emergency') {
+    const yn = parse(text, [], { awaiting: 'x' }).intent;
+    if (yn === 'yes' || has(n, ['112', 'call', 'कॉल', 'ambulance', 'एम्बुलेंस'])) {
+      s.pending = null;
+      return { line: T.emergencyCall, expect: false, intent: 'calling', card: { type: 'calling', to: '112', nickname: 'Emergency', emergency: true } };
+    }
+    if (yn === 'no' || has(n, ['theek', 'thik', 'fine', 'okay', 'ठीक'])) {
+      s.pending = null;
+      return { line: T.emergencyOk, expect: false, intent: 'emergency_ok', card: { type: 'clear' } };
+    }
+    s.pending.tries++;
+    if (s.pending.tries < 2) return { line: T.emergencyAgain, expect: true, intent: 'emergency', card: { type: 'emergency' } };
+    // The SOS screen stays with big buttons and Saathi keeps listening for yes/no, without asking again.
+    return { line: T.sosWaiting, expect: true, intent: 'emergency', card: { type: 'emergency' } };
+  }
+
+  if (['send', 'pick', 'call'].includes(s.pending?.type)) {
+    const out = await answerPending(s, text, now);
+    if (out) return out;
+  }
+
+  if (s.pending?.type === 'checkin') {
     s.pending = null;
     const yn = parse(text, [], { awaiting: 'checkin' }).intent;
     if (yn === 'no') return { line: T.checkinNo, expect: false, intent: 'checkin_no' };
@@ -290,6 +494,11 @@ async function route(s, text, n, now) {
     if (!placeId && other) return { ...setDestination(s, 'other', other, now, 'other'), intent: 'destination' };
   }
 
+  // Calls and "running late" updates (contact names can be a little off: "Raahul", "bos").
+  const contact = findContactFuzzy(text);
+  if (has(n, CALL) && (contact || has(n, ['karo', 'karna', 'lagao', 'करो', 'लगाओ']))) return startUpdate(s, text, n, now, confidence, 'call');
+  if ((has(n, TELL) && (contact || has(n, LATE))) || (contact && has(n, LATE))) return startUpdate(s, text, n, now, confidence, 'send');
+
   const p = parse(text, db().contacts);
   switch (p.intent) {
     case 'jam_status':
@@ -300,7 +509,7 @@ async function route(s, text, n, now) {
     case 'music_stop':
       return { line: T.soonMusic, expect: false, intent: p.intent };
     case 'send_late':
-      return { line: T.soonSend, expect: false, intent: 'send_late' };
+      return startUpdate(s, text, n, now, confidence, 'send');
     case 'trip_end':
       return { ...endDrive(s, now), intent: 'arrived' };
     case 'help':
@@ -321,23 +530,50 @@ async function freeChat(s, text, now) {
 }
 
 // ---------- events from the app (demo buttons now, GPS in the real app) ----------
-export function driveEvent({ sessionId, type, on, now = new Date() }) {
+export async function driveEvent({ sessionId, type, on, now = new Date() }) {
   const s = getSession(sessionId);
   if (!s) return { error: 'no-drive' };
+  const withState = (o = {}) => ({ ...o, state: publicState(s, now) });
+
   if (type === 'jam') {
     s.jamOn = Boolean(on);
     if (s.jamOn) s.checkedIn = false;
-    return { state: publicState(s, now) };
+    return withState();
   }
   if (type === 'checkin') {
-    // Once per jam, after the car has been stuck a while.
-    if (!s.jamOn || s.checkedIn) return { state: publicState(s, now) };
+    // Once per jam, after the car has been stuck a while - and never over another question.
+    if (!s.jamOn || s.checkedIn || s.pending) return withState();
     s.checkedIn = true;
-    s.pending = 'checkin';
-    return { line: T.checkin, expect: true, state: publicState(s, now) };
+    s.pending = { type: 'checkin' };
+    return withState({ line: T.checkin, expect: true });
   }
-  if (type === 'wake') return { line: T.heyListening, expect: true, state: publicState(s, now) };
-  return { state: publicState(s, now) };
+  if (type === 'signal') {
+    // Car stopped (GPS speed ~0 near a signal). A ready message is offered once, by voice.
+    s.stopped = true;
+    if (s.ready && !s.ready.offered && !s.pending) {
+      s.ready.offered = true;
+      s.pending = { type: 'send', contactId: s.ready.contactId, body: s.ready.body, minutes: null, tries: 0, atSignal: true };
+      const c = db().contacts.find((x) => x.id === s.ready.contactId);
+      return withState({ line: T.signalOffer(c ? contactLine(c) : L('', '', '')), expect: true, card: cardFor('ready', s.ready.contactId, s.ready.body, { atSignal: true }) });
+    }
+    return withState();
+  }
+  if (type === 'moving') {
+    s.stopped = false;
+    if (s.ready?.offered) s.ready = null; // "Gaadi chalte hi ye card hat jayega"
+    if (s.pending?.atSignal) s.pending = null;
+    return withState({ card: { type: 'clear' } });
+  }
+  if (type === 'send_ready') {
+    if (!s.ready) return withState();
+    return withState(await doSend(s, s.ready.contactId, s.ready.body));
+  }
+  if (type === 'timeout') {
+    // 8 seconds of silence after a question cancels it quietly (a ready card stays).
+    if (s.pending && s.pending.type !== 'emergency') s.pending = null;
+    return withState();
+  }
+  return withState();
 }
 
 export function endDrive(s, now = new Date()) {

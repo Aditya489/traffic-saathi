@@ -275,3 +275,26 @@ h2.q small { font-size: 12px; color: var(--muted); font-weight: 500; }
 [data-mood="day"] .pill-btn { background: #fff; }
 
 [hidden] { display: none !important; }
+
+/* ---------- Drive: message cards, call and SOS screens ---------- */
+.signal-banner { background: #4A2A2E; color: #FFC9B8; }
+.action-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.card-row { display: flex; gap: 10px; align-items: center; }
+.avatar-sm { width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft); color: var(--text); display: grid; place-items: center; font-weight: 700; flex: none; }
+.avatar-sm.ok { background: #1F5A3C; color: #BFF0D2; }
+.wa { background: #1E3A2E; color: #E7F7EE; border-radius: 4px 14px 14px 14px; padding: 10px 12px; font-size: 14px; line-height: 1.35; }
+.wa-link { color: #7FD8A8; font-weight: 600; margin-top: 6px; font-size: 13px; }
+.wa-via { color: #9FBFAE; font-size: 11px; margin-top: 2px; }
+.action-card .row .btn { flex: 1; padding: 11px 10px; font-size: 16px; }
+.btn.ghost { box-shadow: none; }
+.btn.danger { background: #E5484D; color: #fff; box-shadow: 0 6px 0 #A5292D; }
+.note.center { text-align: center; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn.choice { padding: 18px 8px; font-size: 20px; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.btn.choice small { font-size: 12px; font-weight: 500; opacity: .8; }
+.overlay { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 30px; text-align: center; }
+.overlay.sos { background: #2A1418; color: #FFE5E5; }
+.overlay.call { background: #14251D; color: #E7F7EE; }
+.overlay h2 { margin: 0; font-size: 28px; }
+.overlay .btn { max-width: 300px; }
+.ov-icon { font-size: 56px; }

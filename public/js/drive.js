@@ -59,6 +59,15 @@ const T = {
   gpsNone: L('📡 Is device pe GPS nahi mil raha.', '📡 इस डिवाइस पे GPS नहीं मिल रहा।', '📡 No GPS on this device.'),
   jamLive: (kmh) => L(`Jam · ${kmh} km/h · GPS se pata chala`, `जाम · ${kmh} km/h · GPS से पता चला`, `Jam · ${kmh} km/h · detected by GPS`),
   stoppedLive: L('Gaadi ruki hai · 0 km/h · GPS', 'गाड़ी रुकी है · 0 km/h · GPS', 'Car stopped · 0 km/h · GPS'),
+  demoJamOn: L('🚦 Jam on. 15 second mein Saathi khud poochega "Jam lag gaya?". Ya boliye "Saathi, kitna time lagega?"', '🚦 जाम ऑन। 15 सेकंड में साथी ख़ुद पूछेगा "जाम लग गया?"। या बोलिए "साथी, कितना टाइम लगेगा?"', '🚦 Jam on. In 15 s Saathi will ask "Stuck in a jam?". Or say "Saathi, how long will it take?"'),
+  demoJamOff: L('Jam off.', 'जाम ऑफ़।', 'Jam off.'),
+  demoGpsOn: L('📡 Live GPS on. Phone pe chalti gaadi mein kaam karega; laptop pe speed nahi milti, isliye yahan kuch nahi hoga.', '📡 लाइव GPS ऑन। फ़ोन पे चलती गाड़ी में काम करेगा; लैपटॉप पे स्पीड नहीं मिलती, इसलिए यहाँ कुछ नहीं होगा।', '📡 Live GPS on. Works on a phone in a moving car; laptops have no speed, so nothing happens here.'),
+  demoGpsOff: L('Live GPS off.', 'लाइव GPS ऑफ़।', 'Live GPS off.'),
+  demoSignalQuiet: L('🔴 Gaadi ruki. Koi message ready nahi hai, isliye Saathi chup hai. Try: "Saathi, Boss ko bol do late" → do baar "umm" → phir Signal pe ruko.', '🔴 गाड़ी रुकी। कोई मैसेज रेडी नहीं है, इसलिए साथी चुप है। ट्राई: "साथी, बॉस को बोल दो लेट" → दो बार "उम्म" → फिर सिग्नल पे रुको।', '🔴 Car stopped. No message is waiting, so Saathi stays quiet. Try: "Saathi, tell Boss I\'m late" → "umm" twice → then Stop at signal.'),
+  demoMoving: L('🟢 Gaadi chal padi. Signal wala card (agar tha) hat gaya.', '🟢 गाड़ी चल पड़ी। सिग्नल वाला कार्ड (अगर था) हट गया।', '🟢 Moving again. The signal card (if any) is gone.'),
+  demoAwayNoDest: L('↩️ Pehle destination set karo (jaise "office"), tabhi Saathi poochega.', '↩️ पहले डेस्टिनेशन सेट करो (जैसे "ऑफिस"), तभी साथी पूछेगा।', '↩️ Set a destination first (like "office"), then Saathi will ask.'),
+  demoAwayAsked: L('↩️ Saathi is drive mein pehle hi pooch chuka hai (dobara nahi poochta), ya abhi koi aur sawaal khula hai.', '↩️ साथी इस ड्राइव में पहले ही पूछ चुका है (दोबारा नहीं पूछता), या अभी कोई और सवाल खुला है।', "↩️ Saathi already asked once this drive (it never asks twice), or another question is open."),
+  demoNoBreak: L('Pehle "Gaadi band (break)" dabao.', 'पहले "गाड़ी बंद (ब्रेक)" दबाओ।', 'Press "Engine off (break)" first.'),
   fromFav: L('Aapki favourite list se · aap bolo toh volume kam', 'आपकी फ़ेवरेट लिस्ट से · आप बोलो तो वॉल्यूम कम', 'From your favourites · volume dips when you talk'),
   demoTune: L('Demo dhun, asli gaana nahi', 'डेमो धुन, असली गाना नहीं', 'Demo tune, not the real song'),
   breakTitle: L('Break', 'ब्रेक', 'Break'),
@@ -415,6 +424,23 @@ export function driveScreen(root, app) {
       proactive = out;
       if (mode === 'waiting' || mode === 'open') stopListening();
     }
+    return out;
+  }
+
+  /** Demo buttons: say what happened, or why nothing visible did. */
+  async function demoEvent(kind) {
+    if (kind === 'break_end') advanceClock(18);
+    const out = await carEvent(kind);
+    if (!out || out.end) return;
+    const said = Boolean(out.line);
+    const msg = {
+      signal: said ? null : T.demoSignalQuiet,
+      moving: T.demoMoving,
+      away: said ? null : (state?.dest ? T.demoAwayAsked : T.demoAwayNoDest),
+      break_start: null,
+      break_end: said ? null : T.demoNoBreak,
+    }[kind];
+    if (msg) app.toast(show(msg));
   }
 
   async function setJam(on, source = 'demo') {
@@ -531,10 +557,11 @@ export function driveScreen(root, app) {
     if (b.dataset.act === 'break-end') { advanceClock(18); carEvent('break_end'); return; }
     if (b.dataset.act === 'demo') {
       openDemoDrawer(app.phone, app, (kind) => {
-        if (kind === 'jam') setJam(demo.jam);
-        if (kind === 'gps') { if (demo.gps) startGps(); else { stopGps(); gpsActive = false; $('.gps-banner').hidden = true; } }
-        if (kind === 'signal' || kind === 'moving' || kind === 'away' || kind === 'arrive' || kind === 'break_start') carEvent(kind);
-        if (kind === 'break_end') { advanceClock(18); carEvent('break_end'); }
+        if (kind === 'jam') { setJam(demo.jam); app.toast(show(demo.jam ? T.demoJamOn : T.demoJamOff)); }
+        if (kind === 'gps') {
+          if (demo.gps) { startGps(); app.toast(show(T.demoGpsOn)); } else { stopGps(); gpsActive = false; $('.gps-banner').hidden = true; app.toast(show(T.demoGpsOff)); }
+        }
+        if (['signal', 'moving', 'away', 'arrive', 'break_start', 'break_end'].includes(kind)) demoEvent(kind);
         if (kind === 'preset' || kind === 'sample') { saveDemo(); endQuietlyAndRestart(); }
       }, { driving: true });
     }

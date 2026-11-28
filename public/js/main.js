@@ -61,7 +61,7 @@ const app = {
     t.setAttribute('role', 'status');
     t.textContent = text;
     phone.appendChild(t);
-    setTimeout(() => t.remove(), 3200);
+    setTimeout(() => t.remove(), Math.min(9000, 3000 + String(text).length * 45)); // longer messages stay longer
   },
 
   menu() {

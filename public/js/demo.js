@@ -114,8 +114,9 @@ export function openDemoDrawer(phone, app, onChange = () => {}, { driving = fals
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.preset) { setPreset(b.dataset.preset); onChange('preset'); }
-    if (b.dataset.jam) { demo.jam = !demo.jam; saveDemo(); onChange('jam'); }
-    if (b.dataset.gps) { demo.gps = !demo.gps; saveDemo(); onChange('gps'); }
+    // While driving, close the drawer after a switch so its effect on the drive screen is visible.
+    if (b.dataset.jam) { demo.jam = !demo.jam; saveDemo(); if (driving) scrim.remove(); onChange('jam'); if (driving) return; }
+    if (b.dataset.gps) { demo.gps = !demo.gps; saveDemo(); if (driving) scrim.remove(); onChange('gps'); if (driving) return; }
     if (b.dataset.sample) { app.profile = await api.post('/api/demo/load'); onChange('sample'); }
     if (b.dataset.car) { scrim.remove(); onChange(b.dataset.car); return; }
     render();

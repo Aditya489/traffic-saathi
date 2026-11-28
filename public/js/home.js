@@ -25,6 +25,7 @@ const T = {
   driveSoon: L('Drive mode agle phase mein aa raha hai.', 'ड्राइव मोड अगले फ़ेज़ में आ रहा है।', 'Drive mode arrives in the next phase.'),
   summarySoon: L('Weekly summary jaldi aa rahi hai.', 'वीकली समरी जल्दी आ रही है।', 'The weekly summary is coming soon.'),
   places: L('Aapki jagah', 'आपकी जगह', 'Your places'),
+  demoNext: L('Ye "Drive shuru karo" dabane pe drive mode mein dikhega.', 'ये "ड्राइव शुरू करो" दबाने पे ड्राइव मोड में दिखेगा।', 'You\'ll see this in drive mode after pressing "Start drive".'),
 };
 
 function greeting(now = new Date()) {
@@ -103,7 +104,13 @@ export async function homeScreen(root, app) {
     if (act === 'drive') app.go('drive');
     if (act === 'summary') app.go('weekly');
     if (act === 'menu') app.menu();
-    if (act === 'demo') openDemoDrawer(app.phone, app, () => app.go('home'));
+    if (act === 'demo') {
+      openDemoDrawer(app.phone, app, (kind) => {
+        // Jam and GPS take effect in drive mode: say so, keep the drawer open.
+        if (kind === 'jam' || kind === 'gps') app.toast(show(T.demoNext));
+        else app.go('home');
+      });
+    }
   });
   root.appendChild(scr);
 }

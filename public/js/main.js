@@ -3,6 +3,8 @@ import { api } from './api.js';
 import { L, show, setPrefs } from './i18n.js';
 import { setupScreen } from './setup.js';
 import { homeScreen } from './home.js';
+import { driveScreen } from './drive.js';
+import { now } from './demo.js';
 import { stopSpeaking, stopListening } from './voice.js';
 
 const phone = document.getElementById('phone');
@@ -26,6 +28,7 @@ const T = {
 };
 
 const app = {
+  phone,
   profile: null,
   keys: { claude: false, sms: false, traffic: false },
   current: null,
@@ -41,6 +44,7 @@ const app = {
     root.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
     phone.appendChild(root);
     if (name === 'setup') this.current = setupScreen(root, this);
+    else if (name === 'drive') this.current = driveScreen(root, this);
     else this.current = await homeScreen(root, this);
   },
 
@@ -92,7 +96,7 @@ const app = {
 
 /** Warm day look while parked; warm night look after sunset (and while driving). */
 function applyMood(screen) {
-  const h = new Date().getHours();
+  const h = now().getHours();
   const night = h >= 19 || h < 6;
   const mood = screen === 'drive' ? 'drive' : night ? 'night' : 'day';
   phone.dataset.mood = mood;

@@ -75,7 +75,7 @@ let finishListen = null;
  * Listens for one sentence. Resolves { text, confidence } or null on silence.
  * Rejects with Error('mic-blocked') if the microphone is not allowed.
  */
-export function listen({ lang = 'hi-IN', silenceMs = 8000, onInterim } = {}) {
+export function listen({ lang = 'hi-IN', silenceMs = 8000, onInterim, quiet = false } = {}) {
   if (!canListen) return Promise.resolve(null);
   stopListening();
   return new Promise((resolve, reject) => {
@@ -98,11 +98,13 @@ export function listen({ lang = 'hi-IN', silenceMs = 8000, onInterim } = {}) {
       rec = null;
       if (state === 'listening') setState('idle');
       if (error === 'not-allowed' || error === 'service-not-allowed') reject(new Error('mic-blocked'));
+      else if (error === 'network' || error === 'audio-capture') reject(new Error(`mic-${error}`));
       else resolve(text.trim() ? { text: text.trim(), confidence } : null);
     };
     finishListen = finish;
 
-    rec.onstart = () => setState('listening');
+    // quiet: waiting for the wake word - the face stays calm instead of glowing.
+    rec.onstart = () => { if (!quiet) setState('listening'); };
     rec.onresult = (e) => {
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {

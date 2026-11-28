@@ -2,6 +2,7 @@
 import { L, show, userText } from './i18n.js';
 import { createFace } from './face.js';
 import { api } from './api.js';
+import { now, openDemoDrawer, demo, PRESETS } from './demo.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (...lines) => L(lines.map((l) => l.r).join(' '), lines.map((l) => l.d).join(' '), lines.map((l) => l.e).join(' '));
@@ -34,7 +35,7 @@ function greeting(now = new Date()) {
 const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`);
 
 export async function homeScreen(root, app) {
-  const data = await api.get('/api/home');
+  const data = await api.get(`/api/home?clock=${encodeURIComponent(now().toISOString())}`);
   app.profile = data.profile;
   app.keys = data.keys;
   const p = data.profile;
@@ -64,10 +65,13 @@ export async function homeScreen(root, app) {
   scr.innerHTML = `
     <div class="topbar">
       <span class="brand">🚗 Traffic Saathi</span>
-      <button class="avatar" data-act="menu" aria-label="Menu">${esc(initial)}</button>
+      <span class="row" style="gap:8px">
+        <button class="pill-btn" data-act="demo" aria-label="Demo controls">🧪 ${demo.preset !== 'real' ? esc(show(PRESETS[demo.preset].label).split('·')[0].trim()) : 'Demo'}</button>
+        <button class="avatar" data-act="menu" aria-label="Menu">${esc(initial)}</button>
+      </span>
     </div>
     <div>
-      <h1 class="title">${esc(show(greeting()))}${name ? `, ${esc(name)}` : ''}</h1>
+      <h1 class="title">${esc(show(greeting(now())))}${name ? `, ${esc(name)}` : ''}</h1>
       <p class="sub" style="margin-top:4px">${esc(show(T.where))}</p>
     </div>
     <div class="spacer"></div>
@@ -79,9 +83,10 @@ export async function homeScreen(root, app) {
   scr.querySelector('.face-slot').replaceWith(createFace({ follow: false }));
   scr.addEventListener('click', (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'drive') app.toast(show(T.driveSoon));
+    if (act === 'drive') app.go('drive');
     if (act === 'summary') app.toast(show(T.summarySoon));
     if (act === 'menu') app.menu();
+    if (act === 'demo') openDemoDrawer(app.phone, app, () => app.go('home'));
   });
   root.appendChild(scr);
 }

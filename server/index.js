@@ -9,6 +9,14 @@ import { claudeConfigured } from './llm.js';
 import { parseSetupAnswer } from './setupParse.js';
 import { updateProfile, publicProfile, loadSampleData, removeSampleData } from './profile.js';
 import { homeSummary } from './summary.js';
+import { startDrive, talk as driveTalk, driveEvent, endDriveById } from './drive.js';
+
+// The app can run on a demo clock ("Wed 8:20 AM") so judges see morning and
+// evening behaviour at any time of day.
+function clockFrom(body) {
+  const t = body?.clock ? new Date(body.clock) : null;
+  return t && !Number.isNaN(t.getTime()) ? t : new Date();
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -49,7 +57,28 @@ app.post('/api/reset', (_req, res) => {
   res.json(publicProfile());
 });
 
-app.get('/api/home', (_req, res) => res.json({ profile: publicProfile(), keys: keyStatus(), ...homeSummary() }));
+app.get('/api/home', (req, res) => res.json({ profile: publicProfile(), keys: keyStatus(), ...homeSummary(clockFrom(req.query)) }));
+
+// ---- Drive mode ----
+app.post('/api/drive/start', (req, res) => {
+  res.json(startDrive({ sessionId: req.body?.sessionId, from: req.body?.from, now: clockFrom(req.body) }));
+});
+
+app.post('/api/drive/talk', async (req, res) => {
+  try {
+    res.json(await driveTalk({ sessionId: req.body?.sessionId, text: String(req.body?.text || '').slice(0, 500), now: clockFrom(req.body) }));
+  } catch (err) {
+    console.error('[drive]', err);
+    res.status(500).json({ line: { r: 'Kuch gadbad ho gayi, phir se boliye.', d: 'कुछ गड़बड़ हो गई, फिर से बोलिए।', e: 'Something went wrong, please say that again.' } });
+  }
+});
+
+app.post('/api/drive/event', (req, res) => {
+  const out = driveEvent({ sessionId: req.body?.sessionId, type: String(req.body?.type || ''), on: req.body?.on, now: clockFrom(req.body) });
+  res.status(out.error ? 404 : 200).json(out);
+});
+
+app.post('/api/drive/end', (req, res) => res.json(endDriveById(req.body?.sessionId, clockFrom(req.body))));
 
 // ---- The voice loop: one sentence in, one spoken reply out (drive mode) ----
 app.post('/api/talk', async (req, res) => {

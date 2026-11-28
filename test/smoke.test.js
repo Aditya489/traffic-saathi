@@ -75,7 +75,15 @@ test('server starts without keys; setup, sample data and home work', async (t) =
   assert.ok(home.week.trips > 0);
   assert.equal(home.bestLeave, '7:45');
 
-  // Drive-mode voice flow still answers (rebuilt in the next phase).
-  const jam = await json('POST', '/api/talk', { text: 'कितना जाम है', lang: 'hi-IN', sessionId: 'smoke' });
+  // Drive mode on a demo clock: Wednesday 8:20 am from home -> guesses the office.
+  const clock = new Date(2026, 10, 25, 8, 20).toISOString();
+  const start = await json('POST', '/api/drive/start', { sessionId: 'smoke', from: 'ghar', clock });
+  assert.match(start.line.r, /office chal rahe hain/);
+  const go = await json('POST', '/api/drive/talk', { sessionId: 'smoke', text: 'haan', clock });
+  assert.equal(go.state.dest, 'office');
+  await json('POST', '/api/drive/event', { sessionId: 'smoke', type: 'jam', on: true, clock });
+  const jam = await json('POST', '/api/drive/talk', { sessionId: 'smoke', text: 'कितना जाम है', clock });
   assert.equal(jam.intent, 'jam_status');
+  const end = await json('POST', '/api/drive/end', { sessionId: 'smoke', clock });
+  assert.equal(end.end, true);
 });

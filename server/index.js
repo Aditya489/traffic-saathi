@@ -4,18 +4,20 @@ import { fileURLToPath } from 'node:url';
 import { db, save, newId } from './store.js';
 import { handle } from './brain.js';
 import { snapshot } from './traffic.js';
+import { seedTrips, bestLeaveTime } from './trips.js';
+import { smsConfigured } from './messaging.js';
+import { claudeConfigured } from './llm.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(here, '..', 'public')));
 
+seedTrips();
+
 // Which optional services are configured. The UI shows "key not set" for the rest.
 function keyStatus() {
-  return {
-    claude: Boolean(process.env.ANTHROPIC_API_KEY),
-    sms: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM),
-  };
+  return { claude: claudeConfigured(), sms: smsConfigured() };
 }
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
@@ -39,6 +41,7 @@ app.post('/api/talk', async (req, res) => {
 
 app.get('/api/traffic', (_req, res) => res.json(snapshot()));
 app.get('/api/outbox', (_req, res) => res.json(db().outbox));
+app.get('/api/leave-time', (_req, res) => res.json(bestLeaveTime()));
 
 // ---- Contacts (people Saathi can send "running late" updates to) ----
 app.get('/api/contacts', (_req, res) => res.json(db().contacts));

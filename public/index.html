@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Traffic Saathi</title>
+  <meta name="description" content="A voice co-passenger for drivers stuck in Indian traffic." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🚗</span>
+      <div>
+        <h1>Traffic Saathi</h1>
+        <p class="tagline">आपका जाम का साथी · your traffic co-passenger</p>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Language">
+        <button id="lang-hi" class="seg-btn active" data-lang="hi-IN">हिंदी</button>
+        <button id="lang-en" class="seg-btn" data-lang="en-IN">English</button>
+      </div>
+      <label class="switch" title="Keep listening after every reply">
+        <input type="checkbox" id="handsfree" />
+        <span>Hands-free</span>
+      </label>
+    </div>
+  </header>
+
+  <div id="keys" class="keys" aria-live="polite"></div>
+
+  <main class="layout">
+    <section class="voice-panel" aria-label="Talk to Saathi">
+      <button id="mic" class="mic" aria-label="Tap and speak">
+        <span class="mic-ring"></span>
+        <svg viewBox="0 0 24 24" width="56" height="56" aria-hidden="true">
+          <path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/>
+        </svg>
+      </button>
+      <p id="mic-state" class="mic-state">बोलने के लिए दबाएँ · Tap and speak</p>
+      <p id="interim" class="interim" aria-live="polite"></p>
+
+      <div id="chat" class="chat" aria-live="polite"></div>
+
+      <div class="try">
+        <span>Try saying:</span>
+        <button class="chip">कितना जाम है?</button>
+        <button class="chip">मम्मी को बता दो मैं लेट हूँ</button>
+        <button class="chip">बहुत गुस्सा आ रहा है</button>
+        <button class="chip">गाना बजाओ</button>
+        <button class="chip">कल कब निकलूं?</button>
+      </div>
+
+      <form id="typed" class="typed" autocomplete="off">
+        <input id="typed-text" placeholder="No mic? Type here instead…" aria-label="Type a message" />
+        <button type="submit">Send</button>
+      </form>
+      <p id="no-speech" class="warn" hidden>
+        This browser can't recognise speech. Open the app in Chrome or Edge to talk; typing still works.
+      </p>
+    </section>
+
+    <aside class="cards">
+      <article class="card" id="card-jam">
+        <h2>Right now on your route</h2>
+        <div class="jam-body"><p class="muted">Loading…</p></div>
+      </article>
+
+      <article class="card" id="card-leave">
+        <h2>Best time to leave</h2>
+        <div class="leave-body"><p class="muted">Loading…</p></div>
+      </article>
+
+      <article class="card" id="card-outbox">
+        <h2>Messages sent</h2>
+        <ul class="outbox"><li class="muted">Nothing sent yet.</li></ul>
+      </article>
+
+      <article class="card" id="card-contacts">
+        <h2>Saved contacts</h2>
+        <ul class="contacts"></ul>
+        <form id="add-contact" class="add-contact" autocomplete="off">
+          <input name="name" placeholder="Name (e.g. Rahul)" required />
+          <input name="phone" placeholder="Phone (optional)" />
+          <input name="aliases" placeholder="Also called (bhai, भाई)" />
+          <button type="submit">Add</button>
+        </form>
+      </article>
+    </aside>
+  </main>
+
+  <div id="player" class="player" hidden>
+    <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span id="player-title">Playing</span>
+    <button id="player-stop">Stop</button>
+  </div>
+
+  <div id="breathe" class="breathe" hidden>
+    <div class="breathe-circle"><span id="breathe-text">साँस लें</span></div>
+    <button id="breathe-stop">Done</button>
+  </div>
+
+  <footer class="foot">
+    Keep your eyes on the road. Saathi is voice-only so you never need to look at or touch the phone while moving.
+  </footer>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>

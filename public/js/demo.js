@@ -29,7 +29,7 @@ let started = Date.now();
 let base = (PRESETS[demo.preset] || PRESETS.real).at();
 
 export function saveDemo() {
-  try { localStorage.setItem(KEY, JSON.stringify({ preset: demo.preset, jam: demo.jam })); } catch {}
+  try { localStorage.setItem(KEY, JSON.stringify({ preset: demo.preset, jam: demo.jam, gps: demo.gps })); } catch {}
 }
 
 /** The app's clock: real time, or a preset that keeps ticking from e.g. Wed 8:20. */
@@ -63,6 +63,8 @@ const T = {
   sample: L('2 hafte ka sample data (learning skip)', '2 हफ़्ते का सैंपल डेटा (लर्निंग स्किप)', '2 weeks of sample data (skip learning)'),
   sampleOn: L('Sample data loaded hai', 'सैंपल डेटा लोडेड है', 'Sample data is loaded'),
   close: L('Band karo', 'बंद करो', 'Close'),
+  gps: L('Live GPS (phone pe)', 'लाइव GPS (फ़ोन पे)', 'Live GPS (on a phone)'),
+  gpsNote: L('Asli speed se: 3 min dheere = jam, 8 sec ruke = signal. Laptop pe speed nahi milti.', 'असली स्पीड से: 3 मिनट धीरे = जाम, 8 सेकंड रुके = सिग्नल। लैपटॉप पे स्पीड नहीं मिलती।', 'From real speed: 3 min crawling = jam, 8 s stopped = signal. Laptops have no speed.'),
   signal: L('Signal pe ruko', 'सिग्नल पे रुको', 'Stop at signal'),
   moving: L('Gaadi chali', 'गाड़ी चली', 'Car moving'),
   breakStart: L('Gaadi band (break)', 'गाड़ी बंद (ब्रेक)', 'Engine off (break)'),
@@ -86,6 +88,7 @@ export function openDemoDrawer(phone, app, onChange = () => {}, { driving = fals
         <div class="opts">${Object.entries(PRESETS).map(([k, p]) => `
           <button class="opt ${demo.preset === k ? 'on' : ''}" data-preset="${k}"><span>${esc(show(p.label))}</span><span class="dot"></span></button>`).join('')}
         </div>
+        <button class="opt ${demo.gps ? 'on' : ''}" data-gps="1"><span>📡 ${esc(show(T.gps))}<small>${esc(show(T.gpsNote))}</small></span><span class="dot"></span></button>
         <button class="opt ${demo.jam ? 'on' : ''}" data-jam="1"><span>🚦 ${esc(show(T.jam))}<small>${esc(show(T.jamNote))}</small></span><span class="dot"></span></button>
         ${driving ? `<div class="row">
           <button class="btn ghost" data-car="signal" style="font-size:15px">🔴 ${esc(show(T.signal))}</button>
@@ -112,6 +115,7 @@ export function openDemoDrawer(phone, app, onChange = () => {}, { driving = fals
     if (!b) return;
     if (b.dataset.preset) { setPreset(b.dataset.preset); onChange('preset'); }
     if (b.dataset.jam) { demo.jam = !demo.jam; saveDemo(); onChange('jam'); }
+    if (b.dataset.gps) { demo.gps = !demo.gps; saveDemo(); onChange('gps'); }
     if (b.dataset.sample) { app.profile = await api.post('/api/demo/load'); onChange('sample'); }
     if (b.dataset.car) { scrim.remove(); onChange(b.dataset.car); return; }
     render();

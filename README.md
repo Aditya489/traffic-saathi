@@ -77,6 +77,9 @@ Judges can't sit in a real Mumbai jam, so the **🧪 Demo** drawer (on Home and 
 - **Simulate a jam:** shows the jam banner; the check-in comes after 15 seconds (3 minutes in real life).
 - **Stop at signal / car moving**, **engine off (break) / back in car (+18 min)**, **heading away**, **arrived**.
 - **2 weeks of sample data:** skips the 14-day learning period so the guesses and the weekly summary work immediately.
+- **📡 Live GPS (on a phone):** uses the phone's real speed instead of buttons. Crawling under 10 km/h for about 3 minutes is a jam (Saathi checks in right away, and answers honestly that it doesn't know the jam's length); standing still for 8 seconds is a stop (a safe moment to offer a ready message); moving again clears it. Nothing fires until the car has really driven, so a laptop on a desk never triggers it. Needs https (Codespaces or a hosted link) and location permission.
+
+What still needs the real app: telling a signal from a jam and detecting heading away or arrival need a maps service (Google Maps / Mappls) for the destination's location; detecting a break (engine off) needs the phone's Bluetooth and motion sensors in a native app. None of these need an AI key.
 
 A quick script: tap the sample setup → 🧪 pick "Wed 8:20 AM" and "Simulate a jam" → **Drive shuru karo** → say "haan" → "Saathi, Boss ko bol do bees minute late" → "haan" → "Saathi, phir jam! ye auto wala cut maar gaya" → "Haan, Pal Pal Dil Ke Paas laga do" → 🧪 "Pahunch gaye" → "Teen" → Home → "Summary dekho" → 🔊 Sunao.
 

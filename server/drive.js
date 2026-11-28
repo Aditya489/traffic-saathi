@@ -95,7 +95,7 @@ function publicState(s, now) {
     route: routeLabel(s),
     eta: s.dest ? etaAt(now, driveMinutes(s, now)) : null,
     jamOn: s.jamOn,
-    jam: s.jamOn ? { min: 12, km: 1.5, road: jamRoad(s) } : null,
+    jam: !s.jamOn ? null : s.jamSource === 'gps' ? { live: true, kmh: s.gpsKmh ?? null } : { min: 12, km: 1.5, road: jamRoad(s) },
     evidence: s.evidence || null,
     moments: s.moments,
     stopped: Boolean(s.stopped),
@@ -135,6 +135,7 @@ const T = {
     : L(`Aage lagbhag ${min} minute ka jam hai, ${km} km tak.`, `आगे लगभग ${min} मिनट का जाम है, ${km} किलोमीटर तक।`, `About ${min} minutes of jam ahead, for ${km} km.`),
   jamEta: (eta) => L(`${eta} tak pahunch jaoge.`, `${eta} तक पहुँच जाओगे।`, `You'll get there by ${eta}.`),
   noJam: (eta) => L(`Abhi raasta theek chal raha hai. ${eta} tak pahunch jaoge.`, `अभी रास्ता ठीक चल रहा है। ${eta} तक पहुँच जाओगे।`, `The road is moving fine right now. You'll be there by ${eta}.`),
+  jamGps: L('Gaadi kaafi der se bahut dheere chal rahi hai, lagta hai jam hai. Pakka nahi pata kitna lamba hai, par aage 1 km slow hai.', 'गाड़ी काफ़ी देर से बहुत धीरे चल रही है, लगता है जाम है। पक्का नहीं पता कितना लंबा है, पर आगे 1 किलोमीटर स्लो है।', "We've been crawling for a while, looks like a jam. Not sure how long it is, but the next 1 km is slow."),
   noJamNoDest: L('Pakka nahi pata, par aage 1 km thoda slow hai.', 'पक्का नहीं पता, पर आगे 1 किलोमीटर थोड़ा स्लो है।', "Not sure, but the next 1 km is a bit slow."),
   checkin: L('Jam lag gaya? Kuch help chahiye?', 'जाम लग गया? कुछ हेल्प चाहिए?', 'Stuck in a jam? Need anything?'),
   checkinNo: L("Theek hai, main yahin hoon. Zarurat ho toh 'Saathi' bolo.", "ठीक है, मैं यहीं हूँ। ज़रूरत हो तो 'साथी' बोलो।", "Okay, I'm right here. Say 'Saathi' if you need me."),
@@ -475,7 +476,20 @@ function setDestination(s, dest, label, now, how) {
   return { line: cat(line, s.firstHintDone ? null : T.wakeHint), expect: false };
 }
 
+/** Minutes stuck in jams this trip: measured from GPS, or the demo jam's 12 minutes. */
+function jamMinutes(s, now) {
+  if (s.gpsJam) {
+    const open = s.jamOnSince ? Math.round((now - new Date(s.jamOnSince)) / 60000) + 3 : 0; // +3: the minutes it took to detect
+    return (s.gpsJamMin || 0) + open;
+  }
+  return s.jamEver || s.jamOn ? 12 : 0;
+}
+
 function jamLine(s, now) {
+  if (s.jamOn && s.jamSource === 'gps') {
+    // Detected from our own speed: no traffic data on how long it is, so don't invent one.
+    return T.jamGps;
+  }
   if (s.jamOn) {
     const line = T.jam(12, 1.5, jamRoad(s));
     return s.dest ? cat(line, T.jamEta(etaAt(now, driveMinutes(s, now)))) : line;
@@ -669,13 +683,21 @@ async function freeChat(s, text, now) {
 }
 
 // ---------- events from the app (demo buttons now, GPS in the real app) ----------
-export async function driveEvent({ sessionId, type, on, now = new Date() }) {
+export async function driveEvent({ sessionId, type, on, source, kmh, now = new Date() }) {
   const s = getSession(sessionId);
   if (!s) return { error: 'no-drive' };
   const withState = (o = {}) => ({ ...o, state: publicState(s, now) });
 
   if (type === 'jam') {
     s.jamOn = Boolean(on);
+    const was = s.jamOnSince;
+    s.jamSource = source === 'gps' ? 'gps' : 'demo';
+    if (s.jamSource === 'gps') {
+      s.gpsJam = true;
+      if (on && !was) s.jamOnSince = now.toISOString();
+      if (!on && was) { s.gpsJamMin = (s.gpsJamMin || 0) + Math.round((now - new Date(was)) / 60000) + 3; s.jamOnSince = null; }
+    }
+    if (kmh != null) s.gpsKmh = Math.round(Number(kmh)) || 0;
     if (s.jamOn) s.jamEver = true;
     if (s.jamOn) s.checkedIn = false;
     return withState();
@@ -733,7 +755,7 @@ export async function driveEvent({ sessionId, type, on, now = new Date() }) {
     const remaining = s.dest ? Math.max(5, (s.planned?.min ?? driveMinutes(s, now)) - Math.max(0, driven)) : null;
     return withState({
       line: T.backFromBreak(dest, remaining), expect: true,
-      card: { type: 'break_summary', stoppedAt: clock12(start), backAt: clock12(now), jamMin: s.jamEver || s.jamOn ? 12 : 0, breakMin: s.breakMin, remaining },
+      card: { type: 'break_summary', stoppedAt: clock12(start), backAt: clock12(now), jamMin: jamMinutes(s, now), breakMin: s.breakMin, remaining },
     });
   }
   if (type === 'away') {
@@ -757,7 +779,7 @@ export function endDrive(s, now = new Date()) {
   s.ended = true;
   if (s.onBreak) { s.breakMin += Math.max(0, Math.round((now - new Date(s.onBreak.start)) / 60000)); s.onBreak = null; }
   const minutes = Math.max(1, Math.round((now - new Date(s.startedAt)) / 60000) - s.breakMin);
-  const jamMin = s.jamEver || s.jamOn ? 12 : 0;
+  const jamMin = jamMinutes(s, now);
   const trip = {
     id: newId('t'), start: s.startedAt, from: s.from, dest: s.dest || 'other', destLabel: s.destLabel || (s.dest ? null : 'Unknown'),
     minutes, jamMin, breakMin: s.breakMin, moments: s.moments, rating: null, seeded: false,

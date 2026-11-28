@@ -74,7 +74,7 @@ app.post('/api/drive/talk', async (req, res) => {
 });
 
 app.post('/api/drive/event', async (req, res) => {
-  const out = await driveEvent({ sessionId: req.body?.sessionId, type: String(req.body?.type || ''), on: req.body?.on, now: clockFrom(req.body) });
+  const out = await driveEvent({ sessionId: req.body?.sessionId, type: String(req.body?.type || ''), on: req.body?.on, source: req.body?.source, kmh: req.body?.kmh, now: clockFrom(req.body) });
   res.status(out.error ? 404 : 200).json(out);
 });
 

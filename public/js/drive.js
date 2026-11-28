@@ -6,6 +6,7 @@ import { speak, listen, stopSpeaking, stopListening, setState, canListen } from 
 import { api } from './api.js';
 import { demo, now, presetFrom, openDemoDrawer, saveDemo, advanceClock } from './demo.js';
 import { musicAction, onMusic, musicState } from './music.js';
+import { watchGps } from './gps.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const WAKE = /\b(arre\s+|hey\s+|o\s+)?(saathi|sathi|saathee|sathee|saati|sathiya)\b|(अरे\s+)?(साथी|साथि|सथी)/i;
@@ -52,6 +53,12 @@ const T = {
   sosTitle: L('Aap theek ho?', 'आप ठीक हो?', 'Are you okay?'),
   sosCall: L('Haan, 112 call karo', 'हाँ, 112 कॉल करो', 'Yes, call 112'),
   sosOk: L('Main theek hoon', 'मैं ठीक हूँ', "I'm okay"),
+  gpsOn: (kmh) => L(`📡 Live GPS · ${kmh} km/h`, `📡 लाइव GPS · ${kmh} km/h`, `📡 Live GPS · ${kmh} km/h`),
+  gpsWait: L('📡 Live GPS · location dhoondh raha hoon…', '📡 लाइव GPS · लोकेशन ढूँढ रहा हूँ…', '📡 Live GPS · finding your location…'),
+  gpsDenied: L('📡 Location ki permission nahi mili. Demo buttons se chalao.', '📡 लोकेशन की परमिशन नहीं मिली। डेमो बटन से चलाओ।', '📡 Location permission was denied. Use the demo buttons.'),
+  gpsNone: L('📡 Is device pe GPS nahi mil raha.', '📡 इस डिवाइस पे GPS नहीं मिल रहा।', '📡 No GPS on this device.'),
+  jamLive: (kmh) => L(`Jam · ${kmh} km/h · GPS se pata chala`, `जाम · ${kmh} km/h · GPS से पता चला`, `Jam · ${kmh} km/h · detected by GPS`),
+  stoppedLive: L('Gaadi ruki hai · 0 km/h · GPS', 'गाड़ी रुकी है · 0 km/h · GPS', 'Car stopped · 0 km/h · GPS'),
   fromFav: L('Aapki favourite list se · aap bolo toh volume kam', 'आपकी फ़ेवरेट लिस्ट से · आप बोलो तो वॉल्यूम कम', 'From your favourites · volume dips when you talk'),
   demoTune: L('Demo dhun, asli gaana nahi', 'डेमो धुन, असली गाना नहीं', 'Demo tune, not the real song'),
   breakTitle: L('Break', 'ब्रेक', 'Break'),
@@ -100,6 +107,7 @@ export function driveScreen(root, app) {
     <div class="banner jam-banner" hidden></div>
     <div class="banner info-banner" hidden></div>
     <div class="banner signal-banner" hidden></div>
+    <div class="banner gps-banner" hidden></div>
     <div class="ring-wrap">
       <span class="face-slot"></span>
       <div class="ring-label" aria-live="polite"></div>
@@ -131,7 +139,7 @@ export function driveScreen(root, app) {
     $('.route').textContent = r.to ? `${r.from} → ${r.to}` : `${r.from || ''}`;
     const jam = $('.jam-banner');
     jam.hidden = !state.jam;
-    if (state.jam) jam.textContent = `🚦 ${show(T.jamBanner(state.jam.min, state.jam.km))}`;
+    if (state.jam) jam.textContent = state.jam.live ? `🚦 ${show(T.jamLive(lastKmh ?? state.jam.kmh ?? 0))}` : `🚦 ${show(T.jamBanner(state.jam.min, state.jam.km))}`;
 
     const card = $('.dest-card');
     if (state.dest) {
@@ -150,7 +158,7 @@ export function driveScreen(root, app) {
       $('.place-picks').innerHTML = `<p class="note">${esc(show(T.places))}</p><div class="chips">${picks}</div>`;
     }
     $('.signal-banner').hidden = !state.stopped;
-    $('.signal-banner').textContent = '🔴 ' + show(T.signal);
+    $('.signal-banner').textContent = '🔴 ' + show(gpsActive ? T.stoppedLive : T.signal);
     if (cardShown?.type === 'ready' && !state.ready) renderCard(null);
     else renderReady();
   }
@@ -409,11 +417,43 @@ export function driveScreen(root, app) {
     }
   }
 
-  async function setJam(on) {
+  async function setJam(on, source = 'demo') {
     if (on) api.post('/api/drive/event', { sessionId, type: 'jam_seen', clock: now().toISOString() }).catch(() => {});
-    const out = await api.post('/api/drive/event', { sessionId, type: 'jam', on, clock: now().toISOString() }).catch(() => null);
+    const out = await api.post('/api/drive/event', { sessionId, type: 'jam', on, source, kmh: lastKmh, clock: now().toISOString() }).catch(() => null);
     if (out?.state) { state = out.state; renderState(); }
+    // GPS already waited the 3 minutes before calling it a jam: check in right away.
+    // (If another question is open, the server holds it back; the timer below tries again.)
+    if (on && source === 'gps') carEvent('checkin');
     scheduleCheckin();
+  }
+
+  // ---------- Live GPS (phone) ----------
+  let lastKmh = null;
+  let gpsActive = false;
+  let stopGps = () => {};
+  function startGps() {
+    gpsActive = true;
+    const info = $('.gps-banner');
+    info.hidden = false;
+    info.textContent = show(T.gpsWait);
+    stopGps = watchGps({
+      onReading: ({ kmh, events }) => {
+        if (!alive) return;
+        lastKmh = kmh;
+        info.textContent = show(T.gpsOn(kmh));
+        if (state?.jam?.live) $('.jam-banner').textContent = '🚦 ' + show(T.jamLive(kmh));
+        for (const e of events) {
+          if (e === 'stop') carEvent('signal');
+          if (e === 'move') carEvent('moving');
+          if (e === 'jam_on') setJam(true, 'gps');
+          if (e === 'jam_off') setJam(false, 'gps');
+        }
+      },
+      onError: (code) => {
+        gpsActive = false;
+        info.textContent = show(code === 'denied' ? T.gpsDenied : T.gpsNone);
+      },
+    });
   }
 
   // ---------- start / end ----------
@@ -431,6 +471,7 @@ export function driveScreen(root, app) {
     info.textContent = show(T.leaving(fromName, `${day} ${time}`)) + (state.evidence ? ` · ${show(T.evidence(state.evidence.of, state.evidence.office))}` : '');
     renderState();
     if (demo.jam) await setJam(true);
+    if (demo.gps) startGps();
     if (!canListen) {
       const w = $('.mic-warn');
       w.hidden = false;
@@ -442,6 +483,7 @@ export function driveScreen(root, app) {
   }
 
   function toEndScreen(out) {
+    stopGps();
     alive = false;
     clearTimeout(jamTimer);
     stopListening();
@@ -490,6 +532,7 @@ export function driveScreen(root, app) {
     if (b.dataset.act === 'demo') {
       openDemoDrawer(app.phone, app, (kind) => {
         if (kind === 'jam') setJam(demo.jam);
+        if (kind === 'gps') { if (demo.gps) startGps(); else { stopGps(); gpsActive = false; $('.gps-banner').hidden = true; } }
         if (kind === 'signal' || kind === 'moving' || kind === 'away' || kind === 'arrive' || kind === 'break_start') carEvent(kind);
         if (kind === 'break_end') { advanceClock(18); carEvent('break_end'); }
         if (kind === 'preset' || kind === 'sample') { saveDemo(); endQuietlyAndRestart(); }
@@ -514,6 +557,7 @@ export function driveScreen(root, app) {
   begin();
   return {
     destroy() {
+      stopGps();
       offMusic();
       if (!app.lastTrip) musicAction({ action: 'stop' });
       alive = false;

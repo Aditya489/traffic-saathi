@@ -355,3 +355,5 @@ h2.q small { font-size: 12px; color: var(--muted); font-weight: 500; }
 .drive-btn { flex: none; aspect-ratio: 1 / 1; width: min(220px, 58vw); height: auto; padding: 0 14px 6px; gap: 6px; text-align: center; }
 .drive-btn .face { flex: none; }
 @media (max-height: 760px) { .drive-btn { width: 180px; font-size: 19px; } .drive-btn .face { width: 62px; height: 62px; } }
+
+.gps-banner { background: var(--card); color: var(--good); font-weight: 600; font-size: 13px; }

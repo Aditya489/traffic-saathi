@@ -259,3 +259,18 @@ test('English spoken into Hindi recognition is still understood', async () => {
   const late = await talk({ sessionId: 'eng', text: 'बॉस को मैसेज करो लेट', now: WED_AM });
   assert.equal(late.card?.type, 'preview');
 });
+
+test('a jam detected by GPS is answered honestly and timed for real', async () => {
+  startDrive({ sessionId: 'gps', now: WED_AM, from: 'ghar' });
+  await talk({ sessionId: 'gps', text: 'haan', now: WED_AM });
+  const on = await driveEvent({ sessionId: 'gps', type: 'jam', on: true, source: 'gps', kmh: 6, now: WED_AM });
+  assert.equal(on.state.jam.live, true);
+  const ci = await driveEvent({ sessionId: 'gps', type: 'checkin', now: WED_AM });
+  assert.match(ci.line.r, /Jam lag gaya/);
+  const q = await talk({ sessionId: 'gps', text: 'haan kitna time lagega', now: WED_AM });
+  assert.match(q.line.r, /Pakka nahi pata kitna lamba hai/); // never invents a jam length
+  const later = new Date(WED_AM.getTime() + 10 * 60000);
+  await driveEvent({ sessionId: 'gps', type: 'jam', on: false, source: 'gps', now: later });
+  const end = await talk({ sessionId: 'gps', text: 'pahunch gaya', now: later });
+  assert.equal(end.summary.jamMin, 13); // 10 measured + 3 it took to notice
+});

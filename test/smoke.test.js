@@ -40,4 +40,28 @@ test('server starts without keys and serves the app', async (t) => {
 
   const contacts = await (await fetch(base + '/api/contacts')).json();
   assert.ok(contacts.length >= 3);
+
+  // Full voice flow: ask to tell Mummy -> Saathi asks to confirm -> "haan" -> sent.
+  const talk = async (text) => (await fetch(base + '/api/talk', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, lang: 'hi-IN', sessionId: 'smoke' }),
+  })).json();
+
+  const ask = await talk('मम्मी को बता दो मैं 20 मिनट लेट हूँ');
+  assert.equal(ask.intent, 'send_late');
+  assert.equal(ask.expectReply, true);
+  assert.match(ask.reply, /मम्मी|Mummy/);
+
+  const done = await talk('हाँ');
+  assert.equal(done.intent, 'yes');
+  assert.equal(done.data.message.to, 'Mummy');
+
+  const outbox = await (await fetch(base + '/api/outbox')).json();
+  assert.equal(outbox.length, 1);
+  assert.match(outbox[0].body, /20/);
+
+  const jam = await talk('कितना जाम है');
+  assert.equal(jam.intent, 'jam_status');
+  assert.ok(jam.data.traffic.etaMin > 0);
 });

@@ -2,6 +2,8 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, save, newId } from './store.js';
+import { handle } from './brain.js';
+import { snapshot } from './traffic.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -21,6 +23,22 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.get('/api/status', (_req, res) => {
   res.json({ ok: true, keys: keyStatus(), profile: db().profile });
 });
+
+// ---- The voice loop: one sentence in, one spoken reply out ----
+app.post('/api/talk', async (req, res) => {
+  const text = String(req.body?.text || '').slice(0, 500);
+  const lang = req.body?.lang === 'en-IN' ? 'en-IN' : 'hi-IN';
+  try {
+    const out = await handle({ sessionId: req.body?.sessionId, text, lang });
+    res.json(out);
+  } catch (err) {
+    console.error('[talk]', err);
+    res.status(500).json({ reply: lang === 'hi-IN' ? 'कुछ गड़बड़ हो गई, फिर से बोलिए।' : 'Something went wrong, please try again.' });
+  }
+});
+
+app.get('/api/traffic', (_req, res) => res.json(snapshot()));
+app.get('/api/outbox', (_req, res) => res.json(db().outbox));
 
 // ---- Contacts (people Saathi can send "running late" updates to) ----
 app.get('/api/contacts', (_req, res) => res.json(db().contacts));

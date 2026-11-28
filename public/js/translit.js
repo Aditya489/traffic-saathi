@@ -73,6 +73,14 @@ const KNOWN = {
   'घाटकोपर': 'Ghatkopar', 'पवई': 'Powai', 'अंधेरी': 'Andheri', 'विद्याविहार': 'Vidyavihar', 'मरोल': 'Marol', 'साकीनाका': 'Saki Naka',
   'बांद्रा': 'Bandra', 'दादर': 'Dadar', 'ठाणे': 'Thane', 'कुर्ला': 'Kurla', 'गुड़गांव': 'Gurgaon', 'गुरुग्राम': 'Gurugram', 'नोएडा': 'Noida',
   'राहुल': 'Rahul', 'हिंदी': 'Hindi', 'इंग्लिश': 'English',
+  // English words that Hindi speech recognition writes in Devanagari.
+  'आई': 'I', 'वांट': 'want', 'टू': 'to', 'टेक': 'take', 'ए': 'a', 'द': 'the', 'ब्रेक': 'break', 'प्लीज़': 'please', 'प्लीज': 'please',
+  'म्यूजिक': 'music', 'म्यूज़िक': 'music', 'सॉन्ग': 'song', 'प्ले': 'play', 'पॉज़': 'pause', 'पॉज': 'pause', 'नेक्स्ट': 'next', 'स्टॉप': 'stop',
+  'कॉल': 'call', 'मैसेज': 'message', 'लेट': 'late', 'ट्रैफिक': 'traffic', 'ट्रैफ़िक': 'traffic', 'जैम': 'jam', 'रोड': 'road', 'टाइम': 'time',
+  'मिनट': 'minute', 'मिनट्स': 'minutes', 'हाउ': 'how', 'लॉन्ग': 'long', 'मच': 'much', 'वेयर': 'where', 'व्हाट': 'what', 'इज़': 'is', 'इज': 'is',
+  'माय': 'my', 'मी': 'me', 'यू': 'you', 'एंड': 'and', 'ओके': 'okay', 'यस': 'yes', 'नो': 'no', 'सॉरी': 'sorry', 'थैंक': 'thank', 'थैंक्स': 'thanks',
+  'हेल्प': 'help', 'टेल': 'tell', 'सेंड': 'send', 'गो': 'go', 'होम': 'home', 'वर्क': 'work', 'जिम': 'Gym', 'स्कूल': 'school', 'मार्केट': 'market',
+  'रीच्ड': 'reached', 'अराइव्ड': 'arrived', 'एक्सीडेंट': 'accident', 'वॉल्यूम': 'volume', 'डाउन': 'down', 'अप': 'up', 'चिल': 'chill', 'पार्टी': 'party',
 };
 
 export function translit(text) {

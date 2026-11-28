@@ -34,6 +34,9 @@ export function spoken(line) {
 /** Which language the microphone listens in. Hindi recognition also catches English words. */
 export function listenLang() {
   const langs = prefs.languages;
+  // English replies chosen: the driver mostly speaks English, so listen in Indian English
+  // (Hindi recognition writes English words in Devanagari: "आई वांट टू टेक ए ब्रेक").
+  if (prefs.reply === 'en' && langs.includes('en')) return 'en-IN';
   if (langs.includes('hi')) return 'hi-IN';
   const other = langs.find((c) => c !== 'en');
   return other ? `${other}-IN` : 'en-IN';

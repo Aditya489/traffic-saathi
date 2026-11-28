@@ -9,6 +9,7 @@ export const LINES = {
   notHeard: L('Kuch sunai nahi diya. Ek baar phir boliye?', 'कुछ सुनाई नहीं दिया। एक बार फिर बोलिए?', "I didn't catch that. Could you say it again?"),
   unclear: L('Clear nahi hua. Phir se boliye?', 'क्लियर नहीं हुआ। फिर से बोलिए?', "That wasn't clear. Could you say it again?"),
   giveUp: L('Koi baat nahi. Neeche tap karke chun lo, ya mujhe tap karke phir bolo.', 'कोई बात नहीं। नीचे टैप करके चुन लो, या मुझे टैप करके फिर बोलो।', 'No problem. Tap below to choose, or tap me to try again.'),
+  speakNow: L('🎙️ Boliye…', '🎙️ बोलिए…', '🎙️ Speak now…'),
   tapMe: L('Bolne ke liye mujhe tap karo', 'बोलने के लिए मुझे टैप करो', 'Tap me to talk'),
   micBlocked: L('Mic allowed nahi hai. Address bar mein 🔒 se allow karo. Tab tak tap karke bhar sakte ho.', 'माइक की अनुमति नहीं है। एड्रेस बार में 🔒 से अनुमति दो। तब तक टैप करके भर सकते हो।', 'The microphone is blocked. Allow it from the 🔒 in the address bar. You can tap to fill this in meanwhile.'),
 };
@@ -42,6 +43,7 @@ export class Convo {
       // Browsers may stop early on silence; keep listening for the full 8 seconds.
       const until = Date.now() + 8000;
       let h = null;
+      this.bar.heard(show(LINES.speakNow));
       while (!h && my === this.token && Date.now() < until - 300) {
         h = await listen({ lang: listenLang(), silenceMs: Math.max(1000, until - Date.now()), onInterim: (t) => this.bar.heard(t) });
       }

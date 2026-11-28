@@ -59,7 +59,7 @@ const T = {
   learnBar: L('Seekhna: din 0 / 14', 'सीखना: दिन 0 / 14', 'Learning: day 0 / 14'),
   askGhar: L('Ab aapki jagah. Aapka ghar kis area mein hai?', 'अब आपकी जगह। आपका घर किस एरिया में है?', 'Now your places. Which area is your home in?'),
   askOffice: L('Aur office kahan hai?', 'और ऑफिस कहाँ है?', 'And where is your office?'),
-  askP3: L("Ek aur jagah jahan aap aksar jaate ho? Jaise 'Gym, Vidyavihar'. Ya 'koi nahi' boliye.", "एक और जगह जहाँ आप अक्सर जाते हो? जैसे 'जिम, विद्याविहार'। या 'कोई नहीं' बोलिए।", "One more place you go often? Like 'Gym, Vidyavihar'. Or say 'none'."),
+  askP3: L('Teesri jagah kaunsi? Ya koi nahi?', 'तीसरी जगह कौनसी? या कोई नहीं?', 'A third place? Or none?'),
   noP3: L('Theek hai, do jagah kaafi hain.', 'ठीक है, दो जगह काफ़ी हैं।', 'Okay, two places are enough.'),
   placeDone: L("Pehle do hafte main aapka routine seekhunga. Aage chalein?", "पहले दो हफ़्ते मैं आपका रूटीन सीखूँगा। आगे चलें?", "I'll learn your routine for the first two weeks. Shall we go on?"),
   placeRetry: L('Area ka naam phir se boliye?', 'एरिया का नाम फिर से बोलिए?', 'Could you say the area again?'),
@@ -455,11 +455,11 @@ export function setupScreen(root, app) {
       <label class="field ${st.name ? 'on' : ''}"><div class="body"><input data-name value="${esc(st.name ? userText(st.name, { title: true }) : '')}" placeholder="${esc(show(T.namePh))}" aria-label="${esc(show(T.yourName))}" style="font-size:16px;color:var(--text)" /></div></label>
       <h2 class="q">${esc(show(T.whoUpdate))} <small>${esc(show(T.byNick))}</small></h2>
       ${list}
-      ${canAdd ? `<form class="card" data-add style="display:flex;flex-direction:column;gap:8px;padding:12px">
-        <div class="row"><input name="nickname" placeholder="${esc(show(T.nickPh))}" class="field" style="flex:1;padding:8px 10px" />
-        <input name="name" placeholder="${esc(show(T.personPh))}" class="field" style="flex:1.4;padding:8px 10px" /></div>
-        <div class="row"><input name="phone" inputmode="tel" placeholder="${esc(show(T.phonePh))}" class="field" style="flex:1;padding:8px 10px" />
-        <button class="btn ghost" style="width:auto;padding:8px 16px;font-size:15px">${esc(show(T.add))}</button></div>
+      ${canAdd ? `<form class="card add-form" data-add>
+        <input name="nickname" placeholder="${esc(show(T.nickPh))}" aria-label="${esc(show(T.nickPh))}" />
+        <input name="name" placeholder="${esc(show(T.personPh))}" aria-label="${esc(show(T.personPh))}" />
+        <input name="phone" inputmode="tel" placeholder="${esc(show(T.phonePh))}" aria-label="${esc(show(T.phonePh))}" />
+        <button class="btn ghost">${esc(show(T.add))}</button>
         ${picker}
         ${st.error ? `<p class="note" style="color:var(--speak)">${esc(st.error)}</p>` : ''}
       </form>` : ''}

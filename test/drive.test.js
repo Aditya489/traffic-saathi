@@ -251,3 +251,11 @@ test('arrival: summary with jam and break kept apart, then a spoken 1-5 rating',
   assert.match(r.line.r, /Sunday ko bataunga/);
   assert.equal(db().trips.find((t) => t.id === end.summary.tripId).rating, 3);
 });
+
+test('English spoken into Hindi recognition is still understood', async () => {
+  await drivingSession('eng');
+  const brk = await talk({ sessionId: 'eng', text: 'आई वांट टू टेक ए ब्रेक', now: WED_AM });
+  assert.equal(brk.intent, 'break_request');
+  const late = await talk({ sessionId: 'eng', text: 'बॉस को मैसेज करो लेट', now: WED_AM });
+  assert.equal(late.card?.type, 'preview');
+});

@@ -187,6 +187,7 @@ const T = {
   whoCall: (names) => cat(L('Kisko call karoon?', 'किसको कॉल करूँ?', 'Who should I call?'), names, L('?', '?', '?')),
   callCancelled: L('Theek hai, call nahi kiya.', 'ठीक है, कॉल नहीं किया।', "Okay, I won't call."),
   later: L('Koi baat nahi, baad mein dekh lenge.', 'कोई बात नहीं, बाद में देख लेंगे।', "No problem, we'll do it later."),
+  breakVoice: L('Achha idea hai. Safe jagah gaadi side mein lagao; engine band karte hi main trip pause kar dunga.', 'अच्छा आइडिया है। सेफ़ जगह गाड़ी साइड में लगाओ; इंजन बंद करते ही मैं ट्रिप पॉज़ कर दूँगा।', "Good idea. Pull over somewhere safe; I'll pause the trip as soon as the engine is off."),
 
 };
 
@@ -493,8 +494,11 @@ function ventLine(s, n) {
 export async function talk({ sessionId, text, now = new Date(), confidence = 0 }) {
   const s = getSession(sessionId);
   if (!s) return { line: T.notUnderstood, expect: false, error: 'no-drive' };
-  const n = normalize(text);
-  const out = await route(s, text, n, now, Number(confidence) || 0);
+  // Hindi recognition writes English words in Devanagari ("आई वांट टू टेक ए ब्रेक"):
+  // also match the English-letter reading so both scripts are understood.
+  const heard = hasDevanagari(text) ? `${text} ${translit(text)}` : String(text);
+  const n = normalize(heard);
+  const out = await route(s, heard, n, now, Number(confidence) || 0);
   s.history.push({ role: 'user', content: String(text) }, { role: 'assistant', content: out.line.r });
   s.history = s.history.slice(-12);
   if (out.line && s.dest) s.firstHintDone = true;
@@ -617,6 +621,11 @@ async function route(s, text, n, now, confidence) {
     if (placeId && placeId !== s.dest) return { ...setDestination(s, placeId, null, now, 'saved'), intent: 'destination' };
     const other = extractOtherPlace(text);
     if (!placeId && other) return { ...setDestination(s, 'other', other, now, 'other'), intent: 'destination' };
+  }
+
+  // "I want to take a break" / "chai peeni hai": the break itself starts when the engine goes off.
+  if (has(n, ['break', 'brek', 'chai', 'tea', 'ब्रेक', 'चाय']) && has(n, ['want', 'take', 'lena', 'leni', 'peeni', 'pini', 'chahiye', 'karna', 'rukna', 'need', 'लेना', 'पीनी', 'चाहिए', 'रुकना'])) {
+    return { line: T.breakVoice, expect: false, intent: 'break_request' };
   }
 
   // Calls and "running late" updates (contact names can be a little off: "Raahul", "bos").

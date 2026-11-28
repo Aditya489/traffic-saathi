@@ -67,6 +67,31 @@ export function stopSpeaking() {
   if (state === 'speaking') setState('idle');
 }
 
+// ---------- "your turn" sound ----------
+let cueCtx = null;
+let lastCue = 0;
+/** A short, soft two-note chime when Saathi starts listening. */
+export function cue() {
+  if (Date.now() - lastCue < 1500) return; // not on every restart of the same window
+  lastCue = Date.now();
+  try {
+    cueCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+    const t = cueCtx.currentTime;
+    [880, 1320].forEach((f, i) => {
+      const o = cueCtx.createOscillator();
+      const g = cueCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + i * 0.09);
+      g.gain.exponentialRampToValueAtTime(0.12, t + i * 0.09 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.09 + 0.16);
+      o.connect(g).connect(cueCtx.destination);
+      o.start(t + i * 0.09);
+      o.stop(t + i * 0.09 + 0.2);
+    });
+  } catch {}
+}
+
 // ---------- listening ----------
 let rec = null;
 let finishListen = null;
@@ -104,7 +129,12 @@ export function listen({ lang = 'hi-IN', silenceMs = 8000, onInterim, quiet = fa
     finishListen = finish;
 
     // quiet: waiting for the wake word - the face stays calm instead of glowing.
-    rec.onstart = () => { if (!quiet) setState('listening'); };
+    // Otherwise a soft "ting" tells the driver the mic is on now (no need to look).
+    rec.onstart = () => {
+      if (quiet) return;
+      setState('listening');
+      cue();
+    };
     rec.onresult = (e) => {
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {

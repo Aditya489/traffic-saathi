@@ -298,3 +298,30 @@ h2.q small { font-size: 12px; color: var(--muted); font-weight: 500; }
 .overlay h2 { margin: 0; font-size: 28px; }
 .overlay .btn { max-width: 300px; }
 .ov-icon { font-size: 56px; }
+
+/* ---------- Drive: music bar, break, heading away ---------- */
+.music-bar { display: flex; gap: 10px; align-items: center; background: var(--card-2); border-radius: 999px; padding: 6px 8px 6px 14px; font-size: 14px; }
+.music-bar b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-bar .note { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eq { display: inline-flex; gap: 3px; align-items: flex-end; height: 16px; flex: none; }
+.eq i { width: 4px; height: 4px; background: var(--accent); border-radius: 2px; }
+.eq.on i { animation: eq .9s ease-in-out infinite; }
+.eq.on i:nth-child(2) { animation-delay: .2s; }
+.eq.on i:nth-child(3) { animation-delay: .4s; }
+@keyframes eq { 0%, 100% { height: 4px; } 50% { height: 16px; } }
+.overlay.break { background: #2B2218; color: #FFE9C7; }
+.timeline { display: flex; flex-direction: column; gap: 4px; font-size: 14px; border-left: 3px solid var(--accent); padding-left: 10px; }
+.drive .stats b { font-size: 18px; }
+.away-banner { background: #3D3420; color: #FFDD99; }
+.say-list { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+
+/* ---------- End of drive ---------- */
+.end-stats { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.end-stats > div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+.rate-card { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.rate-card .face { width: 72px; height: 72px; }
+.rate-q { font-size: 19px; font-weight: 600; }
+.rate-row { display: flex; gap: 8px; }
+.rate { width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--card); font-size: 18px; font-weight: 700; }
+.rate.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.end .said { margin: 0; font-size: 15px; }

@@ -10,6 +10,7 @@ import { learningDay, LEARNING_DAYS } from './summary.js';
 import { chat, claudeConfigured } from './llm.js';
 import { deliver } from './messaging.js';
 import { findMinutes } from './intents.js';
+import { findTrack, nextTrack, firstByArtist, MUSIC_WORDS, ARTIST_DEVA, LIBRARY } from './music.js';
 import { translit, titleCase, hasDevanagari } from '../public/js/translit.js';
 
 const L = (r, d, e) => ({ r, d, e: e ?? r });
@@ -98,6 +99,9 @@ function publicState(s, now) {
     evidence: s.evidence || null,
     moments: s.moments,
     stopped: Boolean(s.stopped),
+    onBreak: Boolean(s.onBreak),
+    breakMin: s.breakMin,
+    music: s.music ? { ...LIBRARY.find((t) => t.id === s.music.trackId), playing: s.music.playing } : null,
     ready: s.ready ? cardFor('ready', s.ready.contactId, s.ready.body) : null,
   };
 }
@@ -138,7 +142,28 @@ const T = {
   helpLine: L("Main jam ka haal bata sakta hoon, aapko shaant kar sakta hoon, aur kahin aur chalna ho toh bas jagah ka naam boliye.", "मैं जाम का हाल बता सकता हूँ, आपको शांत कर सकता हूँ, और कहीं और चलना हो तो बस जगह का नाम बोलिए।", "I can tell you about the jam, help you calm down, and if plans change just say the place."),
   notUnderstood: L('Ye abhi samajh nahi aaya.', 'ये अभी समझ नहीं आया।', "I didn't get that one yet."),
   keyNotSet: 'Claude key not set - built-in commands only',
-  soonMusic: L('Gaana bajana agle update mein aa raha hai.', 'गाना बजाना अगले अपडेट में आ रहा है।', 'Playing music arrives in the next update.'),
+  musicOffer: (fav) => L(`Mood theek karne ke liye aapka favourite ${fav} laga doon? Ya koi aur gaana, bas naam bolo.`, `मूड ठीक करने के लिए आपका फ़ेवरेट ${ARTIST_DEVA[fav] || fav} लगा दूँ? या कोई और गाना, बस नाम बोलो।`, `Shall I put on your favourite, ${fav}, to lift the mood? Or just name a song.`),
+  musicOfferAny: L('Mood theek karne ke liye kuch gaana laga doon? Bas naam bolo.', 'मूड ठीक करने के लिए कुछ गाना लगा दूँ? बस नाम बोलो।', 'Shall I play something to lift the mood? Just name it.'),
+  playing: (t) => L(`${t.title}, ${t.artist}. Enjoy karo!`, `${t.title}, ${ARTIST_DEVA[t.artist] || t.artist}। एन्जॉय करो!`, `${t.title} by ${t.artist}. Enjoy!`),
+  noTrack: L('Ye gaana abhi library mein nahi hai. Kishore Kumar, Arijit, bhajan ya chill bolo.', 'ये गाना अभी लाइब्रेरी में नहीं है। किशोर कुमार, अरिजीत, भजन या चिल बोलो।', "That song isn't in the library yet. Try Kishore Kumar, Arijit, bhajan or chill."),
+  paused: L('Gaana roka.', 'गाना रोका।', 'Paused.'),
+  resumed: L('Phir se chalu.', 'फिर से चालू।', 'Playing again.'),
+  stopped: L('Gaana band.', 'गाना बंद।', 'Music off.'),
+  volDown: L('Volume kam kar diya.', 'वॉल्यूम कम कर दिया।', 'Turned it down.'),
+  volUp: L('Volume badha diya.', 'वॉल्यूम बढ़ा दिया।', 'Turned it up.'),
+  noMusic: L('Abhi koi gaana nahi chal raha.', 'अभी कोई गाना नहीं चल रहा।', "Nothing's playing right now."),
+  okay: L('Theek hai.', 'ठीक है।', 'Okay.'),
+
+  // Breaks, heading away, arrival
+  backFromBreak: (dest, min) => cat(L('Wapas aa gaye! Kaisa raha break?', 'वापस आ गए! कैसा रहा ब्रेक?', 'Welcome back! How was the break?'), dest ? cat(L('Chalo,', 'चलो,', "Let's go,"), dest, L(`${min} minute.`, `${min} मिनट।`, `${min} minutes.`)) : null),
+  breakReply: L('Waah! Chalo, chalte hain.', 'वाह! चलो, चलते हैं।', "Nice! Let's get going."),
+  longBreak: L('Kaafi lamba break ho gaya. Aaj ka safar yahin khatam karein?', 'काफ़ी लंबा ब्रेक हो गया। आज का सफ़र यहीं ख़त्म करें?', "That was a long break. Shall we end today's trip here?"),
+  carryOn: L('Theek hai, chalte hain.', 'ठीक है, चलते हैं।', "Okay, let's carry on."),
+  away: L('Kya hua, hum wahan nahi ja rahe? Sab theek? Kuch ghar pe bhool gaye kya?', 'क्या हुआ, हम वहाँ नहीं जा रहे? सब ठीक? कुछ घर पे भूल गए क्या?', "What happened, aren't we going there? All okay? Forgot something at home?"),
+  forgot: (dest) => cat(L('Koi baat nahi, ghar ho ke', 'कोई बात नहीं, घर हो के', "No problem, we'll go home first, then"), dest, L('chalte hain.', 'चलते हैं।', '.')),
+  allGood: L('Theek hai. Main chup rehta hoon.', 'ठीक है। मैं चुप रहता हूँ।', "Okay. I'll stay quiet."),
+  arrivedAsk: (place) => cat(place, L('pahunch gaye! Aaj ka safar 1 se 5?', 'पहुँच गए! आज का सफ़र 1 से 5?', "reached! How was today's drive, 1 to 5?")),
+  arrivedAskNoDest: L('Pahunch gaye! Aaj ka safar 1 se 5?', 'पहुँच गए! आज का सफ़र 1 से 5?', "You've arrived! How was today's drive, 1 to 5?"),
   emergency: L('Aap theek ho? Zarurat ho toh 112 call karoon?', 'आप ठीक हो? ज़रूरत हो तो 112 कॉल करूँ?', 'Are you okay? Shall I call 112?'),
   emergencyCall: L('112 call laga raha hoon. Gaadi side mein roko, main saath hoon.', '112 कॉल लगा रहा हूँ। गाड़ी साइड में रोको, मैं साथ हूँ।', "Calling 112. Pull over to the side, I'm with you."),
   emergencyOk: L('Shukar hai. Aaram se, main saath hoon.', 'शुक्र है। आराम से, मैं साथ हूँ।', "Thank goodness. Take it easy, I'm with you."),
@@ -162,8 +187,7 @@ const T = {
   whoCall: (names) => cat(L('Kisko call karoon?', 'किसको कॉल करूँ?', 'Who should I call?'), names, L('?', '?', '?')),
   callCancelled: L('Theek hai, call nahi kiya.', 'ठीक है, कॉल नहीं किया।', "Okay, I won't call."),
   later: L('Koi baat nahi, baad mein dekh lenge.', 'कोई बात नहीं, बाद में देख लेंगे।', "No problem, we'll do it later."),
-  arrived: (place) => cat(place, L('pahunch gaye! Aaj ka safar save kar diya.', 'पहुँच गए! आज का सफ़र सेव कर दिया।', 'reached! Saved today\'s trip.')),
-  arrivedNoDest: L('Pahunch gaye! Aaj ka safar save kar diya.', 'पहुँच गए! आज का सफ़र सेव कर दिया।', "You've arrived! Saved today's trip."),
+
 };
 
 // Empathise with the feeling, never with the fight. Two short sentences at most.
@@ -339,6 +363,56 @@ async function answerPending(s, text, now) {
   return null;
 }
 
+// ---------- music ----------
+function play(s, track) {
+  s.music = { trackId: track.id, playing: true };
+  const p = db().profile;
+  if (p.favArtist !== track.artist && track.artist !== 'Bhajan') { p.favArtist = track.artist; save(); } // learns your favourite
+  return { line: T.playing(track), expect: false, intent: 'music', music: { action: 'play', track } };
+}
+
+/** Music commands. Returns null if the sentence isn't about music. */
+function musicCommand(s, text, n) {
+  const songWords = has(n, MUSIC_WORDS.song);
+  const playing = Boolean(s.music);
+  if (has(n, ['band', 'stop', 'बंद', 'स्टॉप']) && (songWords || playing)) {
+    if (!playing) return { line: T.noMusic, expect: false, intent: 'music' };
+    s.music = null;
+    return { line: T.stopped, expect: false, intent: 'music', music: { action: 'stop' } };
+  }
+  if (playing && has(n, MUSIC_WORDS.next)) {
+    const t = nextTrack(s.music.trackId);
+    return play(s, t);
+  }
+  if (playing && has(n, MUSIC_WORDS.down)) return { line: T.volDown, expect: false, intent: 'music', music: { action: 'volume', level: 'low' } };
+  if (playing && has(n, MUSIC_WORDS.up)) return { line: T.volUp, expect: false, intent: 'music', music: { action: 'volume', level: 'high' } };
+  if (playing && has(n, MUSIC_WORDS.pause) && (songWords || n.trim().split(' ').length <= 3)) {
+    s.music.playing = false;
+    return { line: T.paused, expect: false, intent: 'music', music: { action: 'pause' } };
+  }
+  if (playing && !s.music.playing && has(n, MUSIC_WORDS.resume)) {
+    s.music.playing = true;
+    return { line: T.resumed, expect: false, intent: 'music', music: { action: 'resume' } };
+  }
+  const wantsPlay = has(n, MUSIC_WORDS.play) || songWords;
+  const found = findTrack(text);
+  if (found && (wantsPlay || found.by === 'title')) return play(s, found.track);
+  if (wantsPlay && songWords) {
+    const fav = firstByArtist(db().profile.favArtist);
+    return fav ? play(s, fav) : { line: T.noTrack, expect: false, intent: 'music' };
+  }
+  return null;
+}
+
+/** After venting, offer a song once per drive (if nothing is playing). */
+function withMusicOffer(s, out) {
+  if (s.music?.playing || s.musicOffered) return out;
+  s.musicOffered = true;
+  s.pending = { type: 'music_offer' };
+  const fav = db().profile.favArtist;
+  return { ...out, followUp: fav ? T.musicOffer(fav) : T.musicOfferAny, expect: true };
+}
+
 // ---------- session lifecycle ----------
 export function startDrive({ sessionId, now = new Date(), from }) {
   const d = db();
@@ -356,6 +430,12 @@ export function startDrive({ sessionId, now = new Date(), from }) {
     startedAt: now.toISOString(),
     history: [],
     checkedIn: false,
+    music: null,        // { trackId, playing }
+    musicOffered: false,
+    breakMin: 0,
+    onBreak: null,
+    awayAsked: false,
+    jamEver: false,
   };
   sessions.set(s.id, s);
 
@@ -385,7 +465,8 @@ function setDestination(s, dest, label, now, how) {
   s.destLabel = label;
   s.phase = 'driving';
   s.tries = 0;
-  const eta = etaAt(now, driveMinutes(s, now));
+  s.planned = { at: now.toISOString(), min: driveMinutes(s, now), breakAt: s.breakMin };
+  const eta = etaAt(now, s.planned.min);
   let line;
   if (how === 'guess') line = T.setGuess(eta);
   else if (dest === 'other') line = T.setOther(said(label), eta);
@@ -448,6 +529,47 @@ async function route(s, text, n, now, confidence) {
     if (out) return out;
   }
 
+  if (s.pending?.type === 'music_offer') {
+    s.pending = null;
+    const yn = parse(text, [], { awaiting: 'x' }).intent;
+    const found = findTrack(text);
+    if (found) return play(s, found.track);
+    if (yn === 'yes') {
+      const fav = firstByArtist(db().profile.favArtist) || LIBRARY.find((t) => t.tags.includes('chill'));
+      return play(s, fav);
+    }
+    if (yn === 'no') return { line: T.okay, expect: false, intent: 'music_no' };
+  }
+
+  if (s.pending?.type === 'break_chat') {
+    s.pending = null;
+    // Small talk about the break gets a friendly reply; a real command still works.
+    const kind = parse(text, db().contacts).intent;
+    if (['unknown', 'greet', 'calm'].includes(kind) && !has(n, VENT_WORDS) && !findTrack(text)) return { line: T.breakReply, expect: false, intent: 'break' };
+  }
+
+  if (s.pending?.type === 'end_confirm') {
+    s.pending = null;
+    const yn = parse(text, [], { awaiting: 'x' }).intent;
+    if (yn === 'yes') return { ...endDrive(s, now), intent: 'arrived' };
+    return { line: T.carryOn, expect: false, intent: 'break' };
+  }
+
+  if (s.pending?.type === 'away') {
+    s.pending = null;
+    const placeId = matchPlace(text);
+    if (has(n, ['bhool', 'bhul', 'forgot', 'भूल'])) {
+      const dest = s.dest === 'other' ? said(s.destLabel) : placeLine(s.dest);
+      return { line: T.forgot(dest), expect: false, intent: 'away' };
+    }
+    if (has(n, GO_WORDS) || (placeId && placeId !== s.dest)) {
+      if (placeId && placeId !== s.dest) return { ...setDestination(s, placeId, null, now, 'saved'), intent: 'destination' };
+      const other = extractOtherPlace(text);
+      if (other) return { ...setDestination(s, 'other', other, now, 'other'), intent: 'destination' };
+    }
+    return { line: T.allGood, expect: false, intent: 'away' }; // "sab theek, bas raasta badla"
+  }
+
   if (s.pending?.type === 'checkin') {
     s.pending = null;
     const yn = parse(text, [], { awaiting: 'checkin' }).intent;
@@ -483,8 +605,11 @@ async function route(s, text, n, now, confidence) {
   // ---- driving ----
   const vent = has(n, VENT_WORDS);
   const jamQ = has(n, JAM_QUESTION);
-  if (vent && jamQ) return { line: cat(ventLine(s, n), jamLine(s, now)), expect: false, intent: 'vent' };
-  if (vent) return { line: ventLine(s, n), expect: false, intent: 'vent' };
+  if (vent && jamQ) return withMusicOffer(s, { line: cat(ventLine(s, n), jamLine(s, now)), expect: false, intent: 'vent' });
+  if (vent) return withMusicOffer(s, { line: ventLine(s, n), expect: false, intent: 'vent' });
+
+  const music = musicCommand(s, text, n);
+  if (music) return music;
 
   // Plans changed mid-drive: "Andheri chalo", "ghar chalo".
   if (has(n, GO_WORDS)) {
@@ -504,10 +629,15 @@ async function route(s, text, n, now, confidence) {
     case 'jam_status':
       return { line: jamLine(s, now), expect: false, intent: 'jam_status' };
     case 'calm':
-      return { line: ventLine(s, n), expect: false, intent: 'vent' };
-    case 'music':
+      return withMusicOffer(s, { line: ventLine(s, n), expect: false, intent: 'vent' });
     case 'music_stop':
-      return { line: T.soonMusic, expect: false, intent: p.intent };
+      if (!s.music) return { line: T.noMusic, expect: false, intent: 'music' };
+      s.music = null;
+      return { line: T.stopped, expect: false, intent: 'music', music: { action: 'stop' } };
+    case 'music': {
+      const fav = firstByArtist(db().profile.favArtist) || LIBRARY.find((t) => t.tags.includes('chill'));
+      return play(s, fav);
+    }
     case 'send_late':
       return startUpdate(s, text, n, now, confidence, 'send');
     case 'trip_end':
@@ -537,6 +667,7 @@ export async function driveEvent({ sessionId, type, on, now = new Date() }) {
 
   if (type === 'jam') {
     s.jamOn = Boolean(on);
+    if (s.jamOn) s.jamEver = true;
     if (s.jamOn) s.checkedIn = false;
     return withState();
   }
@@ -568,6 +699,42 @@ export async function driveEvent({ sessionId, type, on, now = new Date() }) {
     if (!s.ready) return withState();
     return withState(await doSend(s, s.ready.contactId, s.ready.body));
   }
+  if (type === 'jam_seen') { s.jamEver = true; return withState(); }
+  if (type === 'break_start') {
+    // Engine off / driver walked away before reaching: pause the trip, keep the clock running.
+    if (!s.onBreak) s.onBreak = { start: now.toISOString() };
+    const wasPlaying = s.music?.playing;
+    if (s.music) s.music.playing = false;
+    return withState({ card: { type: 'break', since: clock12(now) }, music: wasPlaying ? { action: 'pause' } : undefined });
+  }
+  if (type === 'break_end') {
+    if (!s.onBreak) return withState();
+    const start = new Date(s.onBreak.start);
+    const min = Math.max(1, Math.round((now - start) / 60000));
+    s.breakMin += min;
+    s.onBreak = null;
+    if (min >= 120) {
+      s.pending = { type: 'end_confirm' };
+      return withState({ line: T.longBreak, expect: true });
+    }
+    s.pending = { type: 'break_chat' };
+    const dest = !s.dest ? null : s.dest === 'other' ? said(s.destLabel) : said(areaOf(s.dest) || s.dest);
+    // Time left = planned drive minus time already spent driving (breaks not counted).
+    const driven = s.planned ? Math.round((now - new Date(s.planned.at)) / 60000) - (s.breakMin - s.planned.breakAt) : 0;
+    const remaining = s.dest ? Math.max(5, (s.planned?.min ?? driveMinutes(s, now)) - Math.max(0, driven)) : null;
+    return withState({
+      line: T.backFromBreak(dest, remaining), expect: true,
+      card: { type: 'break_summary', stoppedAt: clock12(start), backAt: clock12(now), jamMin: s.jamEver || s.jamOn ? 12 : 0, breakMin: s.breakMin, remaining },
+    });
+  }
+  if (type === 'away') {
+    // Distance to the destination kept growing for ~5 minutes. Ask once per trip, never nag.
+    if (s.awayAsked || !s.dest || s.pending) return withState();
+    s.awayAsked = true;
+    s.pending = { type: 'away' };
+    return withState({ line: T.away, expect: true, card: { type: 'away', minutes: 5, km: 1.8 } });
+  }
+  if (type === 'arrive') return withState(endDrive(s, now));
   if (type === 'timeout') {
     // 8 seconds of silence after a question cancels it quietly (a ready card stays).
     if (s.pending && s.pending.type !== 'emergency') s.pending = null;
@@ -577,18 +744,62 @@ export async function driveEvent({ sessionId, type, on, now = new Date() }) {
 }
 
 export function endDrive(s, now = new Date()) {
-  if (!s || s.ended) return { line: T.arrivedNoDest, expect: false, end: true };
+  if (!s || s.ended) return { line: T.arrivedAskNoDest, expect: false, end: true };
   s.ended = true;
-  const minutes = Math.max(1, Math.round((now - new Date(s.startedAt)) / 60000));
-  const d = db();
-  d.trips.push({
+  if (s.onBreak) { s.breakMin += Math.max(0, Math.round((now - new Date(s.onBreak.start)) / 60000)); s.onBreak = null; }
+  const minutes = Math.max(1, Math.round((now - new Date(s.startedAt)) / 60000) - s.breakMin);
+  const jamMin = s.jamEver || s.jamOn ? 12 : 0;
+  const trip = {
     id: newId('t'), start: s.startedAt, from: s.from, dest: s.dest || 'other', destLabel: s.destLabel || (s.dest ? null : 'Unknown'),
-    minutes, jamMin: s.jamOn ? 12 : 0, breakMin: 0, moments: s.moments, rating: null, seeded: false,
-  });
+    minutes, jamMin, breakMin: s.breakMin, moments: s.moments, rating: null, seeded: false,
+  };
+  db().trips.push(trip);
   save();
   sessions.delete(s.id);
   const place = s.dest === 'other' ? said(s.destLabel) : s.dest ? placeLine(s.dest) : null;
-  return { line: place ? T.arrived(place) : T.arrivedNoDest, expect: false, end: true };
+  return {
+    line: place ? T.arrivedAsk(place) : T.arrivedAskNoDest,
+    expect: false,
+    end: true,
+    music: { action: 'stop' },
+    summary: {
+      tripId: trip.id,
+      place: place || null,
+      leftAt: clock12(new Date(s.startedAt)),
+      arrivedAt: clock12(now),
+      jamMin,
+      breakMin: s.breakMin,
+      moments: s.moments,
+    },
+  };
+}
+
+const RATING_WORDS = [
+  [1, ['1', 'ek', 'one', 'एक', 'bekaar', 'bekar', 'bura', 'kharab', 'bakwas', 'बेकार', 'बुरा', 'ख़राब', 'खराब']],
+  [2, ['2', 'do', 'two', 'दो', 'theek nahi', 'thik nahi']],
+  [3, ['3', 'teen', 'three', 'तीन', 'thik-thak', 'thik thak', 'theek thaak', 'theek thak', 'okay', 'ठीक-ठाक', 'ठीक ठाक']],
+  [4, ['4', 'char', 'chaar', 'four', 'चार', 'accha', 'achha', 'acha', 'good', 'अच्छा']],
+  [5, ['5', 'paanch', 'panch', 'five', 'पाँच', 'पांच', 'badhiya', 'mast', 'zabardast', 'great', 'बढ़िया', 'मस्त', 'ज़बरदस्त']],
+];
+
+/** "Teen. Thik-thak tha." -> 3. Numbers win over mood words. */
+export function parseRating(text) {
+  const n = normalize(text);
+  const words = n.trim().split(' ');
+  for (const [r, keys] of RATING_WORDS) if (keys.slice(0, 4).some((k) => words.includes(k))) return r;
+  for (const [r, keys] of RATING_WORDS) if (keys.slice(4).some((k) => n.includes(k))) return r;
+  return null;
+}
+
+export function rateTrip(tripId, rating) {
+  const t = db().trips.find((x) => x.id === tripId);
+  if (!t || !(rating >= 1 && rating <= 5)) return null;
+  t.rating = rating;
+  save();
+  return {
+    rating,
+    line: L('Note kar liya. Sunday ko bataunga kaunsa time sabse aaram ka raha.', 'नोट कर लिया। संडे को बताऊँगा कौनसा टाइम सबसे आराम का रहा।', "Noted. On Sunday I'll tell you which leave time was the calmest."),
+  };
 }
 
 export function endDriveById(sessionId, now) {

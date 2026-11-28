@@ -39,9 +39,14 @@ export class Convo {
   async hear(my) {
     if (my !== this.token) return null;
     try {
-      const h = await listen({ lang: listenLang(), onInterim: (t) => this.bar.heard(t) });
+      // Browsers may stop early on silence; keep listening for the full 8 seconds.
+      const until = Date.now() + 8000;
+      let h = null;
+      while (!h && my === this.token && Date.now() < until - 300) {
+        h = await listen({ lang: listenLang(), silenceMs: Math.max(1000, until - Date.now()), onInterim: (t) => this.bar.heard(t) });
+      }
       if (h && my === this.token) this.bar.heard(h.text);
-      return h;
+      return my === this.token ? h : null;
     } catch (err) {
       if (err.message === 'mic-blocked') {
         this.bar.micBlocked();
@@ -66,8 +71,10 @@ export class Convo {
       const q = screen.questions.find((x) => !x.answered());
 
       if (!q) {
-        // Everything on this screen is filled in: ask to move on.
-        await this.say(screen.doneLine(), my);
+        // Everything on this screen is filled in: ask to move on (if the screen has a next step).
+        const doneLine = screen.doneLine();
+        if (!doneLine) break;
+        await this.say(doneLine, my);
         if (!alive()) return;
         const h = await this.hear(my);
         if (!alive()) return;

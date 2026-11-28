@@ -4,7 +4,8 @@ import { L, show, spoken, userText, listenLang } from './i18n.js';
 import { createFace } from './face.js';
 import { speak, listen, stopSpeaking, stopListening, setState, canListen } from './voice.js';
 import { api } from './api.js';
-import { demo, now, presetFrom, openDemoDrawer, saveDemo } from './demo.js';
+import { demo, now, presetFrom, openDemoDrawer, saveDemo, advanceClock } from './demo.js';
+import { musicAction, onMusic, musicState } from './music.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const WAKE = /\b(arre\s+|hey\s+|o\s+)?(saathi|sathi|saathee|sathee|saati|sathiya)\b|(अरे\s+)?(साथी|साथि|सथी)/i;
@@ -51,6 +52,22 @@ const T = {
   sosTitle: L('Aap theek ho?', 'आप ठीक हो?', 'Are you okay?'),
   sosCall: L('Haan, 112 call karo', 'हाँ, 112 कॉल करो', 'Yes, call 112'),
   sosOk: L('Main theek hoon', 'मैं ठीक हूँ', "I'm okay"),
+  fromFav: L('Aapki favourite list se · aap bolo toh volume kam', 'आपकी फ़ेवरेट लिस्ट से · आप बोलो तो वॉल्यूम कम', 'From your favourites · volume dips when you talk'),
+  demoTune: L('Demo dhun, asli gaana nahi', 'डेमो धुन, असली गाना नहीं', 'Demo tune, not the real song'),
+  breakTitle: L('Break', 'ब्रेक', 'Break'),
+  carOff: L('Gaadi band', 'गाड़ी बंद', 'Car off'),
+  backIn: L('Wapas gaadi mein', 'वापस गाड़ी में', 'Back in the car'),
+  tripPaused: L('Trip ruki hai, timer chal raha hai. Mic band hai.', 'ट्रिप रुकी है, टाइमर चल रहा है। माइक बंद है।', 'Trip paused, the timer keeps running. Mic is off.'),
+  breakNotJam: L('Break ka time jam mein nahi gina jata', 'ब्रेक का टाइम जाम में नहीं गिना जाता', "Break time isn't counted as jam time"),
+  inJam: L('jam mein', 'जाम में', 'in jams'),
+  onBreak: L('break', 'ब्रेक', 'break'),
+  left: L('baaki', 'बाकी', 'to go'),
+  away: (dest, min, km) => L(`${dest} se door ja rahe ho · ${min} min se, +${km} km`, `${dest} से दूर जा रहे हो · ${min} मिनट से, +${km} किमी`, `Moving away from ${dest} · for ${min} min, +${km} km`),
+  canSay: L('Aap bol sakte ho', 'आप बोल सकते हो', 'You can say'),
+  awayA1: L('"Haan, phone bhool gaya." → ghar ho ke chalenge', '"हाँ, फ़ोन भूल गया।" → घर हो के चलेंगे', '"Yes, forgot my phone." → home first'),
+  awayA2: L('"Plan badal gaya, Andheri chalo." → destination Andheri', '"प्लान बदल गया, अंधेरी चलो।" → डेस्टिनेशन अंधेरी', '"Plans changed, go to Andheri." → new destination'),
+  awayA3: L('"Sab theek, bas raasta badla." → Saathi chup', '"सब ठीक, बस रास्ता बदला।" → साथी चुप', '"All good, just a different route." → Saathi stays quiet'),
+  noNag: L('Jawab nahi diya toh bhi dobara nahi poochega', 'जवाब नहीं दिया तो भी दोबारा नहीं पूछेगा', "Won't ask again, even with no answer"),
   sosNote: L('Saathi kabhi khud call nahi karta. Sirf aapke "haan" pe.', 'साथी कभी ख़ुद कॉल नहीं करता। सिर्फ़ आपके "हाँ" पे।', 'Saathi never calls on its own. Only on your "yes".'),
 };
 
@@ -59,6 +76,7 @@ const PLACE_ICON = { ghar: '🏠', office: '💼', p3: '⭐' };
 export function driveScreen(root, app) {
   const sessionId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())).slice(0, 36);
   let alive = true;
+  app.lastTrip = null;
   let mode = 'waiting';    // waiting (for "Saathi") | open (listening without the wake word) | busy
   let state = null;        // drive state from the server
   let exchanges = [];      // [{ who: 'you'|'saathi', text, source }]
@@ -91,6 +109,7 @@ export function driveScreen(root, app) {
     <div class="dest-card" hidden></div>
     <div class="place-picks" hidden></div>
     <div class="mic-warn" hidden></div>
+    <div class="music-bar" hidden></div>
     <div class="overlay" hidden></div>`;
   root.appendChild(scr);
 
@@ -148,7 +167,7 @@ export function driveScreen(root, app) {
       box.hidden = true;
       return renderReady();
     }
-    if (card.type === 'calling' || card.type === 'emergency') return renderOverlay(card);
+    if (card.type === 'calling' || card.type === 'emergency' || card.type === 'break') return renderOverlay(card);
     cardShown = card;
     box.hidden = false;
     const who = esc(card.to) + (card.nickname ? ' (' + esc(card.nickname) + ')' : '');
@@ -170,6 +189,20 @@ export function driveScreen(root, app) {
           : '<button class="btn" data-act="send-ready">' + esc(show(T.send)) + '</button>');
     } else if (card.type === 'choices') {
       box.innerHTML = '<div class="choices">' + card.options.map((o) => '<button class="btn choice" data-say="' + esc(o.label) + '">' + esc(o.label) + '<small>' + esc(o.nickname) + '</small></button>').join('') + '</div>';
+    } else if (card.type === 'break_summary') {
+      box.innerHTML = '<div class="timeline"><div>🅿️ ' + esc(show(T.carOff)) + ' · ' + esc(card.stoppedAt) + '</div><div>🚗 ' + esc(show(T.backIn)) + ' · ' + esc(card.backAt) + '</div></div>'
+        + '<div class="stats">'
+        + '<div><b>' + card.jamMin + ' min</b><small>' + esc(show(T.inJam)) + '</small></div>'
+        + '<div><b>' + card.breakMin + ' min</b><small>' + esc(show(T.onBreak)) + '</small></div>'
+        + (card.remaining != null ? '<div><b>' + card.remaining + ' min</b><small>' + esc(show(T.left)) + '</small></div>' : '')
+        + '</div><p class="note center">' + esc(show(T.breakNotJam)) + '</p>';
+      setTimeout(() => { if (cardShown === card) renderCard(null); }, 15000);
+    } else if (card.type === 'away') {
+      const dest = state?.route?.to || '';
+      box.innerHTML = '<div class="banner away-banner">↩️ ' + esc(show(T.away(dest, card.minutes, card.km))) + '</div>'
+        + '<div class="note"><b>' + esc(show(T.canSay)) + '</b></div>'
+        + '<ul class="say-list"><li>' + esc(show(T.awayA1)) + '</li><li>' + esc(show(T.awayA2)) + '</li><li>' + esc(show(T.awayA3)) + '</li></ul>'
+        + '<p class="note center">' + esc(show(T.noNag)) + '</p>';
     } else if (card.type === 'call_confirm') {
       box.innerHTML = '<div class="card-row"><span class="avatar-sm">📞</span><div><b>' + who + '</b><div class="note">' + esc(show(T.callQ)) + '</div></div></div>' + yesNo(T.yesCall, T.no);
     }
@@ -185,6 +218,14 @@ export function driveScreen(root, app) {
   function renderOverlay(card) {
     const o = $('.overlay');
     o.hidden = false;
+    if (card.type === 'break') {
+      o.className = 'overlay break';
+      o.innerHTML = '<div class="ov-icon">☕</div><h2>' + esc(show(T.breakTitle)) + '</h2>'
+        + '<p>' + esc(show(T.carOff)) + ' · ' + esc(card.since) + '</p>'
+        + '<p class="note center">' + esc(show(T.tripPaused)) + '<br>' + esc(show(T.breakNotJam)) + '</p>'
+        + '<button class="btn" data-act="break-end">' + esc(show(T.backIn)) + '</button>';
+      return;
+    }
     if (card.type === 'emergency') {
       o.className = 'overlay sos';
       o.innerHTML = '<div class="ov-icon">🆘</div><h2>' + esc(show(T.sosTitle)) + '</h2>'
@@ -198,6 +239,18 @@ export function driveScreen(root, app) {
         + '<button class="btn danger" data-act="hangup">' + esc(show(T.hangUp)) + '</button>';
       setTimeout(() => { if (!o.hidden && o.classList.contains('call')) o.hidden = true; }, card.emergency ? 20000 : 8000);
     }
+  }
+
+  const offMusic = onMusic(renderMusic);
+  function renderMusic({ track, playing, level }) {
+    const bar = $('.music-bar');
+    if (!bar) return;
+    bar.hidden = !track;
+    if (!track) return;
+    bar.innerHTML = '<span class="eq ' + (playing ? 'on' : '') + '" aria-hidden="true"><i></i><i></i><i></i></span>'
+      + '<div style="flex:1;min-width:0"><b>' + esc(track.title) + ' · ' + esc(track.artist) + '</b>'
+      + '<div class="note">' + esc(show(T.fromFav)) + (level === 'low' ? ' · 🔉' : '') + ' · ' + esc(show(T.demoTune)) + '</div></div>'
+      + '<button class="pill-btn" data-say="' + (playing ? 'gaana pause karo' : 'gaana chalu karo') + '" aria-label="' + (playing ? 'Pause' : 'Play') + '">' + (playing ? '⏸' : '▶') + '</button>';
   }
 
   function renderCaptions() {
@@ -242,9 +295,11 @@ export function driveScreen(root, app) {
     if (!alive) return;
     if (out.state) { state = out.state; renderState(); }
     if (out.card) renderCard(out.card);
-    else if (cardShown && cardShown.type !== 'sent') renderCard(null);
+    else if (cardShown && !['sent', 'break_summary'].includes(cardShown.type)) renderCard(null);
+    musicAction(out.music);
+    if (out.end) { toEndScreen(out); return; }
     await saathiSays(out.line, out.source);
-    if (out.end) { finish(); return; }
+    if (out.followUp) await saathiSays(out.followUp);
     mode = out.expect || sosOpen() ? 'open' : 'waiting';
     scheduleCheckin();
   }
@@ -260,11 +315,12 @@ export function driveScreen(root, app) {
         proactive = null;
         if (p.state) { state = p.state; renderState(); }
         if (p.card) renderCard(p.card);
+        musicAction(p.music);
         await saathiSays(p.line);
         mode = p.expect ? 'open' : 'waiting';
         continue;
       }
-      if (mode === 'busy' || micProblem) { await new Promise((r) => setTimeout(r, 200)); continue; }
+      if (mode === 'busy' || mode === 'break' || micProblem) { await new Promise((r) => setTimeout(r, 200)); continue; }
 
       if (mode === 'open') {
         // Saathi just asked something: listen 8 seconds, no wake word needed.
@@ -342,6 +398,10 @@ export function driveScreen(root, app) {
     const out = await api.post('/api/drive/event', { sessionId, type, clock: now().toISOString() }).catch(() => null);
     if (!out) return;
     if (out.state) { state = out.state; renderState(); }
+    musicAction(out.music);
+    if (out.end) { toEndScreen(out); return; }
+    if (type === 'break_start') { mode = 'break'; stopListening(); stopSpeaking(); label('waiting'); }
+    if (type === 'break_end') { $('.overlay').hidden = true; mode = 'waiting'; }
     if (out.card && !out.line) renderCard(out.card);
     if (out.line) {
       proactive = out;
@@ -350,6 +410,7 @@ export function driveScreen(root, app) {
   }
 
   async function setJam(on) {
+    if (on) api.post('/api/drive/event', { sessionId, type: 'jam_seen', clock: now().toISOString() }).catch(() => {});
     const out = await api.post('/api/drive/event', { sessionId, type: 'jam', on, clock: now().toISOString() }).catch(() => null);
     if (out?.state) { state = out.state; renderState(); }
     scheduleCheckin();
@@ -380,6 +441,16 @@ export function driveScreen(root, app) {
     loop();
   }
 
+  function toEndScreen(out) {
+    alive = false;
+    clearTimeout(jamTimer);
+    stopListening();
+    musicAction({ action: 'stop' });
+    offMusic();
+    app.lastTrip = { ...out.summary, line: out.line };
+    app.go('end');
+  }
+
   async function finish() {
     alive = false;
     clearTimeout(jamTimer);
@@ -393,11 +464,8 @@ export function driveScreen(root, app) {
     stopListening();
     stopSpeaking();
     const out = await api.post('/api/drive/end', { sessionId, clock: now().toISOString() }).catch(() => null);
-    if (out?.line) {
-      const { text, lang } = spoken(out.line);
-      app.toast(show(out.line));
-      speak(text, lang);
-    }
+    if (out?.summary) { alive = true; toEndScreen(out); return; }
+    musicAction({ action: 'stop' });
     app.go('home');
   }
 
@@ -418,10 +486,12 @@ export function driveScreen(root, app) {
     if (b.dataset.say) { stopListening(); stopSpeaking(); send(b.dataset.say, 1); return; }
     if (b.dataset.act === 'send-ready') { stopListening(); carEvent('send_ready'); return; }
     if (b.dataset.act === 'hangup') { $('.overlay').hidden = true; return; }
+    if (b.dataset.act === 'break-end') { advanceClock(18); carEvent('break_end'); return; }
     if (b.dataset.act === 'demo') {
       openDemoDrawer(app.phone, app, (kind) => {
         if (kind === 'jam') setJam(demo.jam);
-        if (kind === 'signal' || kind === 'moving') carEvent(kind);
+        if (kind === 'signal' || kind === 'moving' || kind === 'away' || kind === 'arrive' || kind === 'break_start') carEvent(kind);
+        if (kind === 'break_end') { advanceClock(18); carEvent('break_end'); }
         if (kind === 'preset' || kind === 'sample') { saveDemo(); endQuietlyAndRestart(); }
       }, { driving: true });
     }
@@ -440,9 +510,12 @@ export function driveScreen(root, app) {
     app.go('drive');
   }
 
+  renderMusic(musicState());
   begin();
   return {
     destroy() {
+      offMusic();
+      if (!app.lastTrip) musicAction({ action: 'stop' });
       alive = false;
       clearTimeout(jamTimer);
       stopListening();

@@ -33,9 +33,16 @@ export function saveDemo() {
 }
 
 /** The app's clock: real time, or a preset that keeps ticking from e.g. Wed 8:20. */
+let skipped = 0; // demo "time jumps", e.g. an 18-minute chai break
+
 export function now() {
-  if (demo.preset === 'real') return new Date();
-  return new Date(base.getTime() + (Date.now() - started));
+  if (demo.preset === 'real') return new Date(Date.now() + skipped);
+  return new Date(base.getTime() + (Date.now() - started) + skipped);
+}
+
+/** Moves the demo clock forward (a break that would take 18 minutes takes a tap). */
+export function advanceClock(minutes) {
+  skipped += minutes * 60000;
 }
 export function presetFrom() {
   return PRESETS[demo.preset]?.from || null;
@@ -58,6 +65,10 @@ const T = {
   close: L('Band karo', 'बंद करो', 'Close'),
   signal: L('Signal pe ruko', 'सिग्नल पे रुको', 'Stop at signal'),
   moving: L('Gaadi chali', 'गाड़ी चली', 'Car moving'),
+  breakStart: L('Gaadi band (break)', 'गाड़ी बंद (ब्रेक)', 'Engine off (break)'),
+  breakEnd: L('Wapas gaadi mein (+18 min)', 'वापस गाड़ी में (+18 मिनट)', 'Back in car (+18 min)'),
+  away: L('Ulta ja rahe ho', 'उल्टा जा रहे हो', 'Heading away'),
+  arrive: L('Pahunch gaye', 'पहुँच गए', 'Arrived'),
   signalNote: L('Asli app mein GPS speed 0 hone pe pata chalta hai.', 'असली ऐप में GPS स्पीड 0 होने पे पता चलता है।', 'In the real app, GPS speed dropping to 0 detects this.'),
 };
 
@@ -79,7 +90,15 @@ export function openDemoDrawer(phone, app, onChange = () => {}, { driving = fals
         ${driving ? `<div class="row">
           <button class="btn ghost" data-car="signal" style="font-size:15px">🔴 ${esc(show(T.signal))}</button>
           <button class="btn ghost" data-car="moving" style="font-size:15px">🟢 ${esc(show(T.moving))}</button>
-        </div><p class="note">${esc(show(T.signalNote))}</p>` : ''}
+        </div><p class="note">${esc(show(T.signalNote))}</p>
+        <div class="row">
+          <button class="btn ghost" data-car="break_start" style="font-size:15px">☕ ${esc(show(T.breakStart))}</button>
+          <button class="btn ghost" data-car="break_end" style="font-size:15px">🚗 ${esc(show(T.breakEnd))}</button>
+        </div>
+        <div class="row">
+          <button class="btn ghost" data-car="away" style="font-size:15px">↩️ ${esc(show(T.away))}</button>
+          <button class="btn ghost" data-car="arrive" style="font-size:15px">📍 ${esc(show(T.arrive))}</button>
+        </div>` : ''}
         ${app.profile?.sampleData
           ? `<p class="note">✓ ${esc(show(T.sampleOn))}</p>`
           : `<button class="btn ghost" data-sample="1">${esc(show(T.sample))}</button>`}

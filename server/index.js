@@ -8,7 +8,7 @@ import { claudeConfigured } from './llm.js';
 import { parseSetupAnswer } from './setupParse.js';
 import { updateProfile, publicProfile, loadSampleData, removeSampleData } from './profile.js';
 import { homeSummary } from './summary.js';
-import { startDrive, talk as driveTalk, driveEvent, endDriveById } from './drive.js';
+import { startDrive, talk as driveTalk, driveEvent, endDriveById, parseRating, rateTrip } from './drive.js';
 
 // The app can run on a demo clock ("Wed 8:20 AM") so judges see morning and
 // evening behaviour at any time of day.
@@ -78,6 +78,13 @@ app.post('/api/drive/event', async (req, res) => {
 });
 
 app.post('/api/drive/end', (req, res) => res.json(endDriveById(req.body?.sessionId, clockFrom(req.body))));
+
+// End of drive: "Aaj ka safar 1 se 5?" -> "Teen. Thik-thak tha."
+app.post('/api/trip/rate', (req, res) => {
+  const rating = Number(req.body?.rating) || parseRating(String(req.body?.text || '').slice(0, 200));
+  const out = rating ? rateTrip(String(req.body?.tripId || ''), rating) : null;
+  res.json(out ? { ok: true, ...out } : { ok: false });
+});
 
 app.get('/api/traffic', (_req, res) => res.json(snapshot()));
 app.get('/api/outbox', (_req, res) => res.json(db().outbox));

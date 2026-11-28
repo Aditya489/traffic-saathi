@@ -4,6 +4,7 @@ import { L, show, setPrefs } from './i18n.js';
 import { setupScreen } from './setup.js';
 import { homeScreen } from './home.js';
 import { driveScreen } from './drive.js';
+import { endScreen } from './end.js';
 import { now } from './demo.js';
 import { stopSpeaking, stopListening } from './voice.js';
 
@@ -45,6 +46,7 @@ const app = {
     phone.appendChild(root);
     if (name === 'setup') this.current = setupScreen(root, this);
     else if (name === 'drive') this.current = driveScreen(root, this);
+    else if (name === 'end') this.current = endScreen(root, this);
     else this.current = await homeScreen(root, this);
   },
 

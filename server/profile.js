@@ -93,6 +93,7 @@ export function loadSampleData({ fillSetup = false } = {}) {
     p.learningStart = new Date().toISOString();
   }
   p.sampleData = true;
+  if (!p.favArtist) p.favArtist = 'Kishore Kumar';
   save();
   seedTrips();
   return publicProfile();

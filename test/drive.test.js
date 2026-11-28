@@ -8,7 +8,7 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-drive-'));
 delete process.env.ANTHROPIC_API_KEY;
 const { db } = await import('../server/store.js');
 const { loadSampleData } = await import('../server/profile.js');
-const { startDrive, talk, driveEvent, extractOtherPlace, matchPlace } = await import('../server/drive.js');
+const { startDrive, talk, driveEvent, extractOtherPlace, matchPlace, parseRating, rateTrip } = await import('../server/drive.js');
 
 const WED_AM = new Date(2026, 10, 25, 8, 20);
 const WED_PM = new Date(2026, 10, 25, 18, 35);
@@ -61,6 +61,9 @@ test('jam status, venting and the one-time jam check-in', async () => {
   assert.equal(vent.intent, 'vent');
   assert.doesNotMatch(vent.line.r, /maar|thok|sabak/i); // never sides with the fight
   assert.equal(vent.state.moments, 1);
+  // The check-in never talks over an open question (the music offer).
+  assert.equal((await driveEvent({ sessionId: 'jam', type: 'checkin', now: WED_AM })).line, undefined);
+  await talk({ sessionId: 'jam', text: 'nahi', now: WED_AM });
 
   const ci = await driveEvent({ sessionId: 'jam', type: 'checkin', now: WED_AM });
   assert.match(ci.line.r, /Jam lag gaya\? Kuch help chahiye/);
@@ -177,4 +180,74 @@ test('silence after a question cancels it quietly', async () => {
   await driveEvent({ sessionId: 'quiet', type: 'timeout', now: WED_AM });
   const later = await talk({ sessionId: 'quiet', text: 'haan', now: WED_AM });
   assert.notEqual(later.card?.type, 'sent');
+});
+
+// ---------- Phase D: music, breaks, heading away, arrival ----------
+test('venting offers the favourite once; named songs, pause, next and stop work', async () => {
+  await drivingSession('music');
+  const vent = await talk({ sessionId: 'music', text: 'Ghatkopar Powai road pe phir jam! auto wala cut maar gaya', now: WED_AM });
+  assert.match(vent.followUp.r, /favourite Kishore Kumar laga doon\? Ya koi aur gaana, bas naam bolo/);
+  assert.equal(vent.expect, true);
+  const song = await talk({ sessionId: 'music', text: 'Haan, Pal Pal Dil Ke Paas laga do', now: WED_AM });
+  assert.equal(song.music.action, 'play');
+  assert.equal(song.music.track.title, 'Pal Pal Dil Ke Paas');
+  assert.equal((await talk({ sessionId: 'music', text: 'pause karo', now: WED_AM })).music.action, 'pause');
+  const next = await talk({ sessionId: 'music', text: 'agla gaana', now: WED_AM });
+  assert.equal(next.music.action, 'play');
+  assert.notEqual(next.music.track.title, 'Pal Pal Dil Ke Paas');
+  assert.equal((await talk({ sessionId: 'music', text: 'volume kam karo', now: WED_AM })).music.level, 'low');
+  assert.equal((await talk({ sessionId: 'music', text: 'gaana band karo', now: WED_AM })).music.action, 'stop');
+  const vent2 = await talk({ sessionId: 'music', text: 'bahut gussa aa raha hai', now: WED_AM });
+  assert.equal(vent2.followUp, undefined); // offered only once per drive
+  const mood = await talk({ sessionId: 'music', text: 'kuch chill chalao', now: WED_AM });
+  assert.ok(mood.music.track.tags.includes('chill'));
+});
+
+test('break pauses the trip; back in the car: "Kaisa raha break?"', async () => {
+  await drivingSession('brk');
+  const t0 = new Date(WED_AM.getTime() + 22 * 60000);
+  const b = await driveEvent({ sessionId: 'brk', type: 'break_start', now: t0 });
+  assert.equal(b.card.type, 'break');
+  assert.equal(b.state.onBreak, true);
+  const back = await driveEvent({ sessionId: 'brk', type: 'break_end', now: new Date(t0.getTime() + 18 * 60000) });
+  assert.match(back.line.r, /Wapas aa gaye! Kaisa raha break\? Chalo, Powai \d+ minute/);
+  assert.equal(back.card.breakMin, 18);
+  assert.equal(back.card.jamMin, 12);
+  const reply = await talk({ sessionId: 'brk', text: 'Badhiya, ek cutting chai pi li', now: t0 });
+  assert.equal(reply.intent, 'break');
+});
+
+test('heading away: asks once, never nags; "phone bhool gaya" keeps the destination', async () => {
+  await drivingSession('away');
+  const ask = await driveEvent({ sessionId: 'away', type: 'away', now: WED_AM });
+  assert.match(ask.line.r, /Kya hua, hum wahan nahi ja rahe\? Sab theek\?/);
+  const forgot = await talk({ sessionId: 'away', text: 'Haan, phone bhool gaya', now: WED_AM });
+  assert.match(forgot.line.r, /ghar ho ke Office chalte hain/);
+  assert.equal(forgot.state.dest, 'office');
+  assert.equal((await driveEvent({ sessionId: 'away', type: 'away', now: WED_AM })).line, undefined);
+});
+
+test('heading away: "Plan badal gaya, Andheri chalo" changes the destination', async () => {
+  await drivingSession('away2');
+  await driveEvent({ sessionId: 'away2', type: 'away', now: WED_AM });
+  const out = await talk({ sessionId: 'away2', text: 'Plan badal gaya, Andheri chalo', now: WED_AM });
+  assert.equal(out.state.destLabel, 'Andheri');
+});
+
+test('arrival: summary with jam and break kept apart, then a spoken 1-5 rating', async () => {
+  await drivingSession('arr');
+  const t0 = new Date(WED_AM.getTime() + 22 * 60000);
+  await driveEvent({ sessionId: 'arr', type: 'break_start', now: t0 });
+  await driveEvent({ sessionId: 'arr', type: 'break_end', now: new Date(t0.getTime() + 18 * 60000) });
+  const end = await talk({ sessionId: 'arr', text: 'pahunch gaya', now: new Date(WED_AM.getTime() + 78 * 60000) });
+  assert.equal(end.end, true);
+  assert.match(end.line.r, /Office pahunch gaye! Aaj ka safar 1 se 5\?/);
+  assert.deepEqual([end.summary.leftAt, end.summary.jamMin, end.summary.breakMin], ['8:20', 12, 18]);
+  assert.equal(parseRating('Teen. Thik-thak tha.'), 3);
+  assert.equal(parseRating('पाँच, बढ़िया था'), 5);
+  assert.equal(parseRating('bahut badhiya'), 5);
+  assert.equal(parseRating('hmm'), null);
+  const r = rateTrip(end.summary.tripId, 3);
+  assert.match(r.line.r, /Sunday ko bataunga/);
+  assert.equal(db().trips.find((t) => t.id === end.summary.tripId).rating, 3);
 });

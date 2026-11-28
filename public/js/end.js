@@ -90,7 +90,7 @@ export function endScreen(root, app) {
   scr.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b === face) { runVoice(); return; }
+    if (b === face) { if (canListen) runVoice(); return; } // without a mic, the 1-5 buttons do it
     if (b.dataset.act === 'home') { convo.cancel(); app.go('home'); return; }
     if (b.dataset.rate) {
       convo.cancel();

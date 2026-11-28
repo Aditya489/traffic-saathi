@@ -1,7 +1,7 @@
 // A small conversation runner: Saathi asks a question, listens, understands,
 // confirms, and moves on. Two misses on the same question and it stops asking
 // (the driver is never made to repeat a third time) - tapping still works.
-import { speak, listen, stopSpeaking, stopListening } from './voice.js';
+import { speak, listen, stopSpeaking, stopListening, canListen } from './voice.js';
 import { L, show, spoken, listenLang } from './i18n.js';
 import { api } from './api.js';
 
@@ -38,7 +38,7 @@ export class Convo {
   }
 
   async hear(my) {
-    if (my !== this.token) return null;
+    if (my !== this.token || !canListen) return null; // no speech recognition: never loop on it
     try {
       // Browsers may stop early on silence; keep listening for the full 8 seconds.
       const until = Date.now() + 8000;

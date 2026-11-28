@@ -32,6 +32,9 @@ const T = {
   micBlocked: L('Mic allowed nahi hai. Address bar mein 🔒 se allow karo.', 'माइक की अनुमति नहीं है। एड्रेस बार में 🔒 से अनुमति दो।', 'The microphone is blocked. Allow it from the 🔒 in the address bar.'),
   noSpeech: L('Is browser mein awaaz se baat nahi ho sakti. Chrome ya Edge kholo.', 'इस ब्राउज़र में आवाज़ से बात नहीं हो सकती। Chrome या Edge खोलो।', "This browser can't listen. Open Chrome or Edge."),
   sayWhere: L('Ya tap karo:', 'या टैप करो:', 'Or tap:'),
+  typeHere: L('Saathi ko likho… (jaise "kitna jam hai")', 'साथी को लिखो… (जैसे "कितना जाम है")', 'Type to Saathi… (like "how bad is the jam")'),
+  typeSend: L('Bhejo', 'भेजो', 'Send'),
+  typing: L('Neeche likh ke baat karo', 'नीचे लिख के बात करो', 'Type below to talk'),
   to: L('To', 'किसको', 'To'),
   waPreview: L('WhatsApp preview', 'WhatsApp प्रीव्यू', 'WhatsApp preview'),
   liveLoc: L('Live location dekho', 'लाइव लोकेशन देखो', 'See live location'),
@@ -126,6 +129,10 @@ export function driveScreen(root, app) {
     <div class="dest-card" hidden></div>
     <div class="place-picks" hidden></div>
     <div class="mic-warn" hidden></div>
+    <form class="type-box" hidden autocomplete="off">
+      <input name="say" aria-label="Type to Saathi" />
+      <button class="btn" type="submit"></button>
+    </form>
     <div class="music-bar" hidden></div>
     <div class="overlay" hidden></div>`;
   root.appendChild(scr);
@@ -136,9 +143,31 @@ export function driveScreen(root, app) {
   $('[data-act="end"]').textContent = show(T.end);
   $('.drive-eyebrow').textContent = show(T.mode);
 
+  // ---------- typing fallback ----------
+  // Only when this browser can't listen (e.g. Firefox) or the mic is blocked.
+  // Speaking stays the main way; this just keeps the app usable everywhere.
+  const typeBox = $('.type-box');
+  typeBox.querySelector('input').placeholder = show(T.typeHere);
+  typeBox.querySelector('button').textContent = show(T.typeSend);
+  function showTypeBox() { typeBox.hidden = false; }
+  if (!canListen) showTypeBox();
+  typeBox.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = typeBox.querySelector('input');
+    const text = input.value.trim();
+    if (!text || mode === 'busy' || !alive) return;
+    input.value = '';
+    stopSpeaking();
+    // Typed text never needs the wake word; drop it if typed anyway.
+    const clean = text.replace(WAKE, ' ').trim() || text;
+    send(clean, 1);
+  });
+
   // ---------- rendering ----------
   function label(kind) {
-    $('.ring-label').textContent = show({ waiting: T.waiting, listening: T.listening, thinking: T.thinking, speaking: T.speaking }[kind]);
+    // Without speech recognition, "Say 'Saathi'" would be wrong: point to the typing box.
+    const waitLine = !canListen || micProblem ? T.typing : T.waiting;
+    $('.ring-label').textContent = show({ waiting: waitLine, listening: T.listening, thinking: T.thinking, speaking: T.speaking }[kind]);
     face.dataset.drive = kind;
   }
 
@@ -337,7 +366,9 @@ export function driveScreen(root, app) {
         mode = p.expect ? 'open' : 'waiting';
         continue;
       }
-      if (mode === 'busy' || mode === 'break' || micProblem) { await new Promise((r) => setTimeout(r, 200)); continue; }
+      // No speech recognition (e.g. Firefox) or mic blocked: the typing box is used instead.
+      // Always pause here - an instant "nothing heard" must never spin the loop and freeze the tab.
+      if (mode === 'busy' || mode === 'break' || micProblem || !canListen) { await new Promise((r) => setTimeout(r, 250)); continue; }
 
       if (mode === 'open') {
         // Saathi just asked something: listen 8 seconds, no wake word needed.
@@ -392,6 +423,7 @@ export function driveScreen(root, app) {
       const w = $('.mic-warn');
       w.hidden = false;
       w.textContent = show(err.message === 'mic-blocked' ? T.micBlocked : T.micOff);
+      showTypeBox(); // mic blocked or unreachable: typing still works
       label('waiting');
       return null;
     }
@@ -542,6 +574,7 @@ export function driveScreen(root, app) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b === face) {
+      if (!canListen) { stopSpeaking(); typeBox.querySelector('input').focus(); return; }
       // Tap to interrupt Saathi or to talk without the wake word.
       stopSpeaking();
       micProblem = null;

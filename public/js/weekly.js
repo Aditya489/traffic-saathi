@@ -1,7 +1,8 @@
 // "Is hafte": the weekly summary. Tap "Sunao" (or Saathi's face) and Saathi
 // reads it out, offers a reminder for the calmest leave time, and offers to
 // save a place you keep visiting - all answered by voice.
-import { L, show, userText } from './i18n.js';
+import { L, show, userText, spoken } from './i18n.js';
+import { speak, canListen } from './voice.js';
 import { createFace } from './face.js';
 import { Convo, LINES } from './convo.js';
 import { api } from './api.js';
@@ -149,6 +150,15 @@ export async function weeklyScreen(root, app) {
 
   /** Saathi reads the week out and asks its two questions. */
   function readOut() {
+    if (!canListen) {
+      // This browser can't listen: read the week out, and leave the questions to the buttons.
+      convo.cancel();
+      const { text, lang } = spoken(data.readAloud);
+      const el = scr.querySelector('.w-said');
+      if (el) el.textContent = show(data.readAloud);
+      speak(text, lang);
+      return;
+    }
     answered = { reminder: !data.reminderAsk, other: !data.otherAsk, which: true };
     const yesNo = async (text) => api.parse('yesno', text);
     convo.run({

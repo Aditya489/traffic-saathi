@@ -357,3 +357,12 @@ h2.q small { font-size: 12px; color: var(--muted); font-weight: 500; }
 @media (max-height: 760px) { .drive-btn { width: 180px; font-size: 19px; } .drive-btn .face { width: 62px; height: 62px; } }
 
 .gps-banner { background: var(--card); color: var(--good); font-weight: 600; font-size: 13px; }
+
+/* ---------- Drive: typing fallback (only without speech recognition) ---------- */
+.type-box { display: flex; gap: 8px; }
+.type-box input {
+  flex: 1; min-width: 0; border: 1.5px solid var(--line); background: var(--card); color: var(--text);
+  border-radius: 999px; padding: 10px 14px; font-size: 15px; outline: none;
+}
+.type-box input:focus { border-color: var(--accent); }
+.type-box .btn { width: auto; padding: 10px 16px; font-size: 15px; box-shadow: none; }

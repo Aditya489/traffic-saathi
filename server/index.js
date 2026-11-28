@@ -8,7 +8,8 @@ import { claudeConfigured } from './llm.js';
 import { parseSetupAnswer } from './setupParse.js';
 import { updateProfile, publicProfile, loadSampleData, removeSampleData } from './profile.js';
 import { homeSummary } from './summary.js';
-import { startDrive, talk as driveTalk, driveEvent, endDriveById, parseRating, rateTrip } from './drive.js';
+import { startDrive, talk as driveTalk, driveEvent, endDriveById, parseRating, rateTrip, matchPlace } from './drive.js';
+import { weekly, setReminder, promotePlace } from './weekly.js';
 
 // The app can run on a demo clock ("Wed 8:20 AM") so judges see morning and
 // evening behaviour at any time of day.
@@ -78,6 +79,29 @@ app.post('/api/drive/event', async (req, res) => {
 });
 
 app.post('/api/drive/end', (req, res) => res.json(endDriveById(req.body?.sessionId, clockFrom(req.body))));
+
+// ---- Weekly summary ("Is hafte") ----
+app.get('/api/weekly', (req, res) => {
+  const dest = ['all', 'office', 'ghar', 'p3', 'other'].includes(req.query.dest) ? req.query.dest : 'all';
+  res.json(weekly({ dest, now: clockFrom(req.query) }));
+});
+
+app.post('/api/reminder', (req, res) => {
+  const time = String(req.body?.time || '');
+  if (!/^\d{1,2}:\d{2}$/.test(time)) return res.status(400).json({ error: 'time like 7:45 needed' });
+  res.json(setReminder(time, req.body?.day));
+});
+
+app.post('/api/places/promote', (req, res) => {
+  try {
+    res.json({ places: promotePlace(req.body?.label, req.body?.replace) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Which saved place does "Gym ki jagah" mean? (for the voice flow on the weekly screen)
+app.post('/api/places/match', (req, res) => res.json({ id: matchPlace(String(req.body?.text || '').slice(0, 200)) }));
 
 // End of drive: "Aaj ka safar 1 se 5?" -> "Teen. Thik-thak tha."
 app.post('/api/trip/rate', (req, res) => {

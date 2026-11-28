@@ -5,6 +5,7 @@ import { setupScreen } from './setup.js';
 import { homeScreen } from './home.js';
 import { driveScreen } from './drive.js';
 import { endScreen } from './end.js';
+import { weeklyScreen } from './weekly.js';
 import { now } from './demo.js';
 import { stopSpeaking, stopListening } from './voice.js';
 
@@ -47,6 +48,7 @@ const app = {
     if (name === 'setup') this.current = setupScreen(root, this);
     else if (name === 'drive') this.current = driveScreen(root, this);
     else if (name === 'end') this.current = endScreen(root, this);
+    else if (name === 'weekly') this.current = await weeklyScreen(root, this);
     else this.current = await homeScreen(root, this);
   },
 

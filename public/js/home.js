@@ -32,7 +32,23 @@ function greeting(now = new Date()) {
   return h < 12 ? T.morning : h < 17 ? T.afternoon : T.evening;
 }
 
-const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`);
+/** "Kal 7:45 pe nikalna hai" - set from the weekly summary's advice. */
+function reminderHtml(rem) {
+  if (!rem?.time || !rem.day) return '';
+  const day = new Date(rem.day);
+  if (Number.isNaN(day.getTime())) return '';
+  const today = now();
+  const diff = Math.round((new Date(day.toDateString()) - new Date(today.toDateString())) / 86400000);
+  if (diff < 0) return '';
+  const r = ['Ravivaar', 'Somvaar', 'Mangalvaar', 'Budhvaar', 'Guruvaar', 'Shukravaar', 'Shanivaar'][day.getDay()];
+  const d = ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'][day.getDay()];
+  const e = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day.getDay()];
+  const when = diff === 0 ? L('Aaj', 'आज', 'Today') : diff === 1 ? L('Kal', 'कल', 'Tomorrow') : L(r, d, e);
+  const line = L(`${when.r} ${rem.time} pe nikalna hai`, `${when.d} ${rem.time} पे निकलना है`, `${when.e}: leave at ${rem.time}`);
+  return `<div class="card warm reminder">⏰ ${esc(show(line))}</div>`;
+}
+
+const fmtMin =(m) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`);
 
 export async function homeScreen(root, app) {
   const data = await api.get(`/api/home?clock=${encodeURIComponent(now().toISOString())}`);
@@ -79,12 +95,13 @@ export async function homeScreen(root, app) {
     <p class="note" style="text-align:center;max-width:260px;align-self:center">${esc(show(T.noTouch))}</p>
     <div class="spacer"></div>
     ${places ? `<div class="chips" style="justify-content:center">${places}</div>` : ''}
+    ${reminderHtml(p.reminder)}
     ${weekCard}`;
   scr.querySelector('.face-slot').replaceWith(createFace({ follow: false }));
   scr.addEventListener('click', (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'drive') app.go('drive');
-    if (act === 'summary') app.toast(show(T.summarySoon));
+    if (act === 'summary') app.go('weekly');
     if (act === 'menu') app.menu();
     if (act === 'demo') openDemoDrawer(app.phone, app, () => app.go('home'));
   });

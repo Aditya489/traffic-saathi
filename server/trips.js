@@ -42,6 +42,7 @@ export function seedTrips(now = new Date()) {
   };
 
   let weekday = 0;
+  let officeIdx = 0;
   for (let back = 14; back >= 1; back--) {
     const date = new Date(now);
     date.setDate(now.getDate() - back);
@@ -49,12 +50,13 @@ export function seedTrips(now = new Date()) {
       if (date.getDay() === 6) trip(date, 11 * 60, { from: 'ghar', dest: 'p3', destLabel: 'Gym', minutes: 18, jamMin: 4, moments: 0, rating: 5 });
       continue;
     }
-    const pick = SAMPLE_OFFICE[weekday % SAMPLE_OFFICE.length];
+    const pick = SAMPLE_OFFICE[officeIdx % SAMPLE_OFFICE.length];
     const jamMin = Math.max(5, pick.jam + Math.round((rnd() - 0.5) * 6));
-    if (weekday % 5 === 2) {
-      // Wednesdays: client meetings in Marol instead of the office.
+    if ([1, 3, 6, 8].includes(weekday)) {
+      // Client meetings in Marol (an unsaved place) - 4 trips, so Saathi offers to save it.
       trip(date, 8 * 60 + 40, { from: 'ghar', dest: 'other', destLabel: 'Marol, Andheri East', minutes: 50, jamMin: 22, moments: 1, rating: 3 });
     } else {
+      officeIdx++;
       trip(date, pick.at, { from: 'ghar', dest: 'office', destLabel: 'Office', minutes: 25 + jamMin, jamMin, moments: pick.moments, rating: pick.rating });
     }
     trip(date, 18 * 60 + 35, { from: 'office', dest: 'ghar', destLabel: 'Ghar', minutes: 45 + Math.round(rnd() * 10), jamMin: 18 + Math.round(rnd() * 8), moments: weekday % 3 === 0 ? 1 : 0, rating: 3 });

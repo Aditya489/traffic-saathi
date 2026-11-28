@@ -17,6 +17,7 @@ export const LANGS = {
 
 export function norm(text) {
   return ' ' + String(text || '')
+    .replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d))) // Devanagari digits (५) -> 5
     .toLowerCase()
     .replace(/[।,.!?;:"'()\-]/g, ' ')
     .replace(/\s+/g, ' ')

@@ -24,46 +24,84 @@ if (canSpeak) {
 }
 
 function pickVoice(lang) {
+  if (!voices.length) loadVoices();
   const base = lang.slice(0, 2);
-  return voices.find((v) => v.lang === lang && /google|female|swara|kalpana|neerja|heera/i.test(v.name))
-    || voices.find((v) => v.lang === lang)
-    || voices.find((v) => v.lang?.replace('_', '-').startsWith(base))
+  const norm = (v) => String(v.lang || '').replace('_', '-');
+  return voices.find((v) => norm(v) === lang && /google|female|swara|kalpana|neerja|heera/i.test(v.name))
+    || voices.find((v) => norm(v) === lang)
+    || voices.find((v) => norm(v).startsWith(base))
     || null;
 }
 
+/** Is there a voice that can read this language? (e.g. no Hindi voice installed -> speak Hinglish in English) */
+export function hasVoice(lang) {
+  if (!canSpeak) return false;
+  if (!voices.length) loadVoices();
+  if (!voices.length) return true; // list not loaded yet: assume yes and let the browser choose
+  return Boolean(pickVoice(lang));
+}
+
 let speakToken = 0;
+let current = null;      // keep the utterance alive: Chrome drops "end" events for garbage-collected ones
+let lastCancel = 0;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
 /** Speaks and resolves when done (or after a safety timeout - some browsers never fire "end"). */
-export function speak(text, lang = 'hi-IN') {
-  if (!canSpeak || !text) return Promise.resolve();
+export async function speak(text, lang = 'hi-IN') {
+  if (!canSpeak || !text) return;
   stopListening();
-  speechSynthesis.cancel();
   const token = ++speakToken;
+  if (speechSynthesis.speaking || speechSynthesis.pending) {
+    speechSynthesis.cancel();
+    lastCancel = Date.now();
+  }
+  // Chrome silently drops an utterance queued right after cancel(): give it a moment.
+  const since = Date.now() - lastCancel;
+  if (since < 150) await wait(150 - since);
+  if (token !== speakToken) return;
+  speechSynthesis.resume?.(); // un-sticks Chrome if it was left paused
+
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
+    current = u;
     u.lang = lang;
     const v = pickVoice(lang);
     if (v) u.voice = v;
     u.rate = lang.startsWith('hi') ? 0.98 : 1;
     let finished = false;
+    let started = false;
     const done = () => {
       if (finished) return;
       finished = true;
       clearTimeout(guard);
+      clearInterval(poll);
+      if (current === u) current = null;
       if (token === speakToken) setState('idle');
       resolve();
     };
-    const guard = setTimeout(done, 1500 + text.length * 110);
-    u.onstart = () => setState('speaking');
+    // Safety nets: a generous timeout, and noticing when the browser has quietly stopped speaking.
+    const guard = setTimeout(done, 2500 + text.length * 90);
+    const poll = setInterval(() => {
+      if (started && !speechSynthesis.speaking && !speechSynthesis.pending) done();
+    }, 250);
+    u.onstart = () => { started = true; setState('speaking'); };
     u.onend = done;
     u.onerror = done;
     setState('speaking');
     speechSynthesis.speak(u);
+    // If it never even starts (no voice, blocked audio), don't keep the driver waiting.
+    // (Online voices can take a moment to begin, so wait 3 s and only give up if nothing is queued either.)
+    setTimeout(() => { if (!started && !speechSynthesis.speaking && !speechSynthesis.pending) done(); }, 3000);
   });
 }
 
 export function stopSpeaking() {
   speakToken++;
-  if (canSpeak) speechSynthesis.cancel();
+  if (canSpeak && (speechSynthesis.speaking || speechSynthesis.pending)) {
+    speechSynthesis.cancel();
+    lastCancel = Date.now();
+  }
+  current = null;
   if (state === 'speaking') setState('idle');
 }
 
@@ -95,58 +133,92 @@ export function cue() {
 // ---------- listening ----------
 let rec = null;
 let finishListen = null;
+let lastEnd = 0;
+export const lastListen = { lang: null, error: null, text: null }; // for the voice check screen
 
 /**
  * Listens for one sentence. Resolves { text, confidence } or null on silence.
  * Rejects with Error('mic-blocked') if the microphone is not allowed.
+ *
+ * Uses continuous recognition and returns as soon as a sentence is final, so
+ * Chrome doesn't close the mic mid-answer; anything half-heard ("5" that never
+ * got marked final) is still returned instead of being thrown away.
  */
-export function listen({ lang = 'hi-IN', silenceMs = 8000, onInterim, quiet = false } = {}) {
-  if (!canListen) return Promise.resolve(null);
+export async function listen({ lang = 'hi-IN', silenceMs = 8000, onInterim, quiet = false } = {}) {
+  if (!canListen) return null;
   stopListening();
+  // Starting a new recognizer right after the last one ended makes Chrome refuse it.
+  const since = Date.now() - lastEnd;
+  if (since < 250) await wait(250 - since);
+  // Don't open the mic while Saathi is still talking (it would hear itself).
+  for (let i = 0; i < 40 && canSpeak && (speechSynthesis.speaking || speechSynthesis.pending) && state === 'speaking'; i++) await wait(100);
+
   return new Promise((resolve, reject) => {
-    rec = new Recognition();
-    rec.lang = lang;
-    rec.interimResults = true;
-    rec.continuous = false;
-    rec.maxAlternatives = 1;
-    let text = '';
+    const r = new Recognition();
+    rec = r;
+    r.lang = lang;
+    r.interimResults = true;
+    r.continuous = true;
+    r.maxAlternatives = 1;
+    let finalText = '';
+    let interimText = '';
     let confidence = 0;
     let error = null;
     let settled = false;
-    const timer = setTimeout(() => rec?.stop(), silenceMs);
+    let heardSomething = false;
+    let quietTimer = null;
+    const timer = setTimeout(() => { try { r.stop(); } catch {} }, silenceMs);
+    Object.assign(lastListen, { lang, error: null, text: null });
 
     const finish = () => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      finishListen = null;
-      rec = null;
+      clearTimeout(quietTimer);
+      lastEnd = Date.now();
+      if (finishListen === finish) finishListen = null;
+      if (rec === r) rec = null;
       if (state === 'listening') setState('idle');
+      const text = (finalText || interimText).trim();
+      Object.assign(lastListen, { error, text: text || null });
       if (error === 'not-allowed' || error === 'service-not-allowed') reject(new Error('mic-blocked'));
-      else if (error === 'network' || error === 'audio-capture') reject(new Error(`mic-${error}`));
-      else resolve(text.trim() ? { text: text.trim(), confidence } : null);
+      else if (!text && (error === 'network' || error === 'audio-capture')) reject(new Error(`mic-${error}`));
+      else resolve(text ? { text, confidence: finalText ? confidence : 0.5 } : null);
     };
     finishListen = finish;
 
     // quiet: waiting for the wake word - the face stays calm instead of glowing.
-    // Otherwise a soft "ting" tells the driver the mic is on now (no need to look).
-    rec.onstart = () => {
+    // Otherwise a soft chime tells the driver the mic is on now (no need to look).
+    r.onstart = () => {
       if (quiet) return;
       setState('listening');
       cue();
     };
-    rec.onresult = (e) => {
+    r.onresult = (e) => {
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) { text += r[0].transcript; confidence = r[0].confidence; } else interim += r[0].transcript;
+        const res = e.results[i];
+        if (res.isFinal) {
+          finalText += res[0].transcript;
+          confidence = res[0].confidence;
+        } else interim += res[0].transcript;
       }
-      onInterim?.(interim || text);
+      interimText = interim;
+      heardSomething = true;
+      onInterim?.(interim || finalText);
+      clearTimeout(quietTimer);
+      if (finalText.trim()) {
+        // A full sentence is in: give a short moment for a trailing word, then answer.
+        quietTimer = setTimeout(() => { try { r.stop(); } catch {} }, interim ? 900 : 400);
+      } else if (interim) {
+        // Only half-heard so far: if the speaker goes quiet, use what we have.
+        quietTimer = setTimeout(() => { try { r.stop(); } catch {} }, 1500);
+      }
     };
-    rec.onerror = (e) => { error = e.error; };
-    rec.onend = finish;
+    r.onerror = (e) => { if (e.error !== 'no-speech' || !heardSomething) error = e.error; };
+    r.onend = finish;
     try {
-      rec.start();
+      r.start();
     } catch {
       finish();
     }
@@ -154,10 +226,11 @@ export function listen({ lang = 'hi-IN', silenceMs = 8000, onInterim, quiet = fa
 }
 
 export function stopListening() {
+  const f = finishListen;
   if (rec) {
     try { rec.abort(); } catch {}
   }
-  finishListen?.();
+  f?.();
 }
 
 /** Asks the browser for the microphone once (setup step 3 shows the result). */

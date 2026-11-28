@@ -4,6 +4,7 @@
 //      (a Hindi voice reading "Aap kaise ho" sounds broken)
 //   e: English
 import { translit, titleCase, hasDevanagari } from './translit.js';
+import { hasVoice } from './voice.js';
 
 export const L = (r, d, e) => ({ r, d, e: e ?? r });
 
@@ -28,6 +29,9 @@ export function show(line) {
 export function spoken(line) {
   if (typeof line === 'string') return { text: line, lang: 'hi-IN' };
   if (prefs.reply === 'en') return { text: line.e, lang: 'en-IN' };
+  // No Hindi voice on this device: an English voice can't read Devanagari (it goes
+  // silent), but it reads Hinglish in English letters well enough.
+  if (!hasVoice('hi-IN')) return { text: line.r, lang: 'en-IN' };
   return { text: line.d, lang: 'hi-IN' };
 }
 

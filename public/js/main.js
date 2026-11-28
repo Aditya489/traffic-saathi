@@ -8,6 +8,7 @@ import { endScreen } from './end.js';
 import { weeklyScreen } from './weekly.js';
 import { now } from './demo.js';
 import { stopSpeaking, stopListening } from './voice.js';
+import { openVoiceCheck } from './voicecheck.js';
 
 const phone = document.getElementById('phone');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,6 +19,7 @@ const T = {
   loadSample: L('Sample data load karo', 'सैंपल डेटा लोड करो', 'Load sample data'),
   removeSample: L('Sample data hatao', 'सैंपल डेटा हटाओ', 'Remove sample data'),
   reset: L('Sab reset karo', 'सब रीसेट करो', 'Reset everything'),
+  voiceCheck: L('🔊🎙️ Awaaz check karo', '🔊🎙️ आवाज़ चेक करो', '🔊🎙️ Check speaker and mic'),
   resetSure: L('Sab data mit jayega. Pakka?', 'सब डेटा मिट जाएगा। पक्का?', 'This erases all your data. Sure?'),
   close: L('Band karo', 'बंद करो', 'Close'),
   keys: L('Extra services', 'एक्स्ट्रा सर्विसेज़', 'Extra services'),
@@ -72,6 +74,7 @@ const app = {
         <h3>${esc(show(T.menu))}</h3>
         <button class="btn ghost" data-m="setup">${esc(show(T.editSetup))}</button>
         <button class="btn ghost" data-m="sample">${esc(show(this.profile.sampleData ? T.removeSample : T.loadSample))}</button>
+        <button class="btn ghost" data-m="voice">${esc(show(T.voiceCheck))}</button>
         <button class="btn ghost" data-m="reset">${esc(show(T.reset))}</button>
         <div class="keys"><b>${esc(show(T.keys))}</b>
           ${keyRow(k.claude, T.claude)}${keyRow(k.sms, T.sms)}${keyRow(k.traffic, T.traffic)}
@@ -85,6 +88,7 @@ const app = {
       if (!m) return;
       scrim.remove();
       if (m === 'setup') return this.go('setup');
+      if (m === 'voice') return openVoiceCheck(phone);
       if (m === 'sample') {
         this.profile = await api.post(this.profile.sampleData ? '/api/demo/remove' : '/api/demo/load');
         return this.go('home');

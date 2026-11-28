@@ -274,3 +274,12 @@ test('a jam detected by GPS is answered honestly and timed for real', async () =
   const end = await talk({ sessionId: 'gps', text: 'pahunch gaya', now: later });
   assert.equal(end.summary.jamMin, 13); // 10 measured + 3 it took to notice
 });
+
+test('Devanagari digits: rating "५" and "२० मिनट"', async () => {
+  assert.equal(parseRating('५'), 5);
+  assert.equal(parseRating('पाँच'), 5);
+  assert.equal(parseRating('Five.'), 5);
+  await drivingSession('digits');
+  const late = await talk({ sessionId: 'digits', text: 'बॉस को बता दो २० मिनट लेट', now: WED_AM });
+  assert.match(late.card.body, /20 min late/);
+});

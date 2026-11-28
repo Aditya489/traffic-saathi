@@ -15,20 +15,50 @@ export const fmt = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart
 const minuteOfDay = (d) => d.getHours() * 60 + d.getMinutes();
 const isWeekend = (d) => d.getDay() === 0 || d.getDay() === 6;
 
-/** Four weeks of believable past commutes so the demo has history on day one. */
+// Sample morning office trips, shaped like the design's weekly chart:
+// leave at 7:45 -> ~12 min of jam, 8:30 -> ~35 min and 2 "Saathi moments".
+const SAMPLE_OFFICE = [
+  { at: 7 * 60 + 45, jam: 12, moments: 0, rating: 5 },
+  { at: 8 * 60, jam: 20, moments: 0, rating: 4 },
+  { at: 8 * 60 + 15, jam: 31, moments: 1, rating: 3 },
+  { at: 8 * 60 + 30, jam: 35, moments: 1, rating: 2 },
+  { at: 8 * 60 + 45, jam: 28, moments: 1, rating: 3 },
+];
+
+/**
+ * Two weeks of believable trips so a demo shows patterns on day one:
+ * weekday office mornings, evenings home, a few gym visits and a few
+ * trips to an unsaved place (Marol) that Saathi can offer to save.
+ */
 export function seedTrips(now = new Date()) {
   const d = db();
-  if (d.trips.length) return;
+  if (d.trips.some((t) => t.seeded)) return;
   let s = 7;
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let back = 28; back >= 1; back--) {
+  const trip = (date, min, fields) => {
+    const start = new Date(date);
+    start.setHours(Math.floor(min / 60), min % 60, 0, 0);
+    d.trips.push({ id: newId('t'), start: start.toISOString(), breakMin: 0, seeded: true, ...fields });
+  };
+
+  let weekday = 0;
+  for (let back = 14; back >= 1; back--) {
     const date = new Date(now);
     date.setDate(now.getDate() - back);
-    if (isWeekend(date)) continue;
-    const dep = 8 * 60 + 30 + Math.round((rnd() - 0.5) * 6) * SLOT; // usually ~8:30, +/- 45 min
-    date.setHours(Math.floor(dep / 60), dep % 60, 0, 0);
-    const minutes = Math.round(travelMinutes(date) * (0.9 + rnd() * 0.2));
-    d.trips.push({ id: newId('t'), from: 'Home', to: 'Office', start: date.toISOString(), minutes, seeded: true });
+    if (isWeekend(date)) {
+      if (date.getDay() === 6) trip(date, 11 * 60, { from: 'ghar', dest: 'p3', destLabel: 'Gym', minutes: 18, jamMin: 4, moments: 0, rating: 5 });
+      continue;
+    }
+    const pick = SAMPLE_OFFICE[weekday % SAMPLE_OFFICE.length];
+    const jamMin = Math.max(5, pick.jam + Math.round((rnd() - 0.5) * 6));
+    if (weekday % 5 === 2) {
+      // Wednesdays: client meetings in Marol instead of the office.
+      trip(date, 8 * 60 + 40, { from: 'ghar', dest: 'other', destLabel: 'Marol, Andheri East', minutes: 50, jamMin: 22, moments: 1, rating: 3 });
+    } else {
+      trip(date, pick.at, { from: 'ghar', dest: 'office', destLabel: 'Office', minutes: 25 + jamMin, jamMin, moments: pick.moments, rating: pick.rating });
+    }
+    trip(date, 18 * 60 + 35, { from: 'office', dest: 'ghar', destLabel: 'Ghar', minutes: 45 + Math.round(rnd() * 10), jamMin: 18 + Math.round(rnd() * 8), moments: weekday % 3 === 0 ? 1 : 0, rating: 3 });
+    weekday++;
   }
   save();
 }

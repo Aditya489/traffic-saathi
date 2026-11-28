@@ -1,5 +1,5 @@
 // Starts the real server on a spare port with a throwaway data folder and
-// checks that the main screen and the API answer - with no API keys set.
+// checks the app works end to end - with no API keys set.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -9,19 +9,23 @@ import path from 'node:path';
 
 const PORT = 3999;
 const base = `http://localhost:${PORT}`;
+const json = async (method, url, body) => (await fetch(base + url, {
+  method,
+  headers: body ? { 'Content-Type': 'application/json' } : undefined,
+  body: body ? JSON.stringify(body) : undefined,
+})).json();
 
 async function waitForServer() {
   for (let i = 0; i < 50; i++) {
     try {
-      const r = await fetch(`${base}/api/health`);
-      if (r.ok) return;
+      if ((await fetch(`${base}/api/health`)).ok) return;
     } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('server did not start');
 }
 
-test('server starts without keys and serves the app', async (t) => {
+test('server starts without keys; setup, sample data and home work', async (t) => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-'));
   const env = { ...process.env, PORT: String(PORT), DATA_DIR: dataDir };
   delete env.ANTHROPIC_API_KEY;
@@ -34,34 +38,44 @@ test('server starts without keys and serves the app', async (t) => {
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Traffic Saathi/);
 
-  const status = await (await fetch(base + '/api/status')).json();
+  const status = await json('GET', '/api/status');
   assert.equal(status.keys.claude, false);
   assert.equal(status.keys.sms, false);
 
-  const contacts = await (await fetch(base + '/api/contacts')).json();
-  assert.ok(contacts.length >= 3);
+  // A brand-new user starts in setup.
+  let profile = await json('GET', '/api/profile');
+  assert.equal(profile.setupDone, false);
 
-  // Full voice flow: ask to tell Mummy -> Saathi asks to confirm -> "haan" -> sent.
-  const talk = async (text) => (await fetch(base + '/api/talk', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, lang: 'hi-IN', sessionId: 'smoke' }),
-  })).json();
+  // Spoken setup answers are understood by the server.
+  assert.deepEqual((await json('POST', '/api/setup/parse', { kind: 'languages', text: 'हिंदी और इंग्लिश' })).value, ['hi', 'en']);
+  assert.deepEqual((await json('POST', '/api/setup/parse', { kind: 'contact', text: 'Boss ka naam Rahul Mehta' })).value, { nickname: 'Boss', name: 'rahul mehta' });
 
-  const ask = await talk('मम्मी को बता दो मैं 20 मिनट लेट हूँ');
-  assert.equal(ask.intent, 'send_late');
-  assert.equal(ask.expectReply, true);
-  assert.match(ask.reply, /मम्मी|Mummy/);
+  // Save the three setup steps.
+  await json('PUT', '/api/profile', { languages: ['hi', 'en'], reply: 'mix', script: 'roman' });
+  await json('PUT', '/api/profile', { places: [{ id: 'ghar', label: 'Ghar', area: 'Ghatkopar West' }, { id: 'office', label: 'Office', area: 'Powai' }] });
+  profile = await json('PUT', '/api/profile', { name: 'Adi', contacts: [{ nickname: 'Boss', name: 'Rahul Mehta' }], setupDone: true });
+  assert.equal(profile.setupDone, true);
+  assert.equal(profile.places.length, 2);
+  assert.equal(profile.contacts[0].nickname, 'Boss');
 
-  const done = await talk('हाँ');
-  assert.equal(done.intent, 'yes');
-  assert.equal(done.data.message.to, 'Mummy');
+  // Bad input is refused.
+  const bad = await fetch(base + '/api/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ script: 'klingon' }) });
+  assert.equal(bad.status, 400);
 
-  const outbox = await (await fetch(base + '/api/outbox')).json();
-  assert.equal(outbox.length, 1);
-  assert.match(outbox[0].body, /20/);
+  // A new user is in the learning period.
+  let home = await json('GET', '/api/home');
+  assert.equal(home.learning.day, 0);
+  assert.equal(home.sample, false);
 
-  const jam = await talk('कितना जाम है');
+  // Sample data for demos.
+  await json('POST', '/api/demo/load');
+  home = await json('GET', '/api/home');
+  assert.equal(home.sample, true);
+  assert.equal(home.learning.done, true);
+  assert.ok(home.week.trips > 0);
+  assert.equal(home.bestLeave, '7:45');
+
+  // Drive-mode voice flow still answers (rebuilt in the next phase).
+  const jam = await json('POST', '/api/talk', { text: 'कितना जाम है', lang: 'hi-IN', sessionId: 'smoke' });
   assert.equal(jam.intent, 'jam_status');
-  assert.ok(jam.data.traffic.etaMin > 0);
 });

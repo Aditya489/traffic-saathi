@@ -18,7 +18,7 @@ test('traffic model: evening peak is worse than midnight', () => {
   assert.ok(s.delayMin > 20 && s.jamKm > 0 && s.clearsInMin > 0);
 });
 
-test('seeds four weeks of weekday history once', () => {
+test('seeds two weeks of sample trips once', () => {
   seedTrips(wednesday);
   const n = db().trips.length;
   assert.ok(n >= 18 && n <= 22, `got ${n} trips`);

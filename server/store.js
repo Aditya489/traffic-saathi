@@ -6,14 +6,22 @@ import path from 'node:path';
 const DATA_DIR = process.env.DATA_DIR || path.resolve('data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
-function defaultData() {
+export const SCHEMA_VERSION = 2;
+
+export function defaultData() {
   return {
-    profile: { name: 'Driver', lang: 'hi-IN', home: 'Home', office: 'Office' },
-    contacts: [
-      { id: 'c1', name: 'Mummy', aliases: ['mummy', 'mumma', 'maa', 'mom', 'mother', 'मम्मी', 'माँ', 'मां', 'मम्मा'], phone: '' },
-      { id: 'c2', name: 'Boss', aliases: ['boss', 'manager', 'sir', 'office', 'बॉस', 'मैनेजर', 'सर', 'ऑफिस'], phone: '' },
-      { id: 'c3', name: 'Priya', aliases: ['priya', 'wife', 'biwi', 'प्रिया', 'बीवी', 'पत्नी', 'वाइफ'], phone: '' },
-    ],
+    version: SCHEMA_VERSION,
+    profile: {
+      setupDone: false,
+      name: '',
+      languages: ['hi', 'en'], // what the driver speaks
+      reply: 'mix',            // 'mix' (jaise main bolun) | 'hi' | 'en'
+      script: 'roman',         // screen text: 'roman' (Hinglish) | 'deva' | 'en'
+      learningStart: null,     // ISO date - the 14-day learning period starts at setup
+      sampleData: false,
+    },
+    places: [],   // up to 3: { id: 'ghar'|'office'|'p3', label, area }
+    contacts: [], // { id, nickname, name, phone, status, aliases }
     trips: [],
     outbox: [],
   };
@@ -25,10 +33,18 @@ export function db() {
   if (data) return data;
   try {
     data = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+    // Data from the first prototype had a different shape: start fresh.
+    if (data.version !== SCHEMA_VERSION) throw new Error('old data');
   } catch {
     data = defaultData();
     save();
   }
+  return data;
+}
+
+export function resetAll() {
+  data = defaultData();
+  save();
   return data;
 }
 

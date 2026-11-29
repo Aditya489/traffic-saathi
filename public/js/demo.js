@@ -6,9 +6,10 @@ import { api } from './api.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** The most recent such weekday (today counts), so sample trips from the last two weeks stay "this week". */
 function weekday(dayIndex, h, m) {
   const d = new Date();
-  d.setDate(d.getDate() + ((dayIndex - d.getDay() + 7) % 7));
+  d.setDate(d.getDate() - ((d.getDay() - dayIndex + 7) % 7));
   d.setHours(h, m, 0, 0);
   return d;
 }

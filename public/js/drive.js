@@ -198,7 +198,7 @@ export function driveScreen(root, app) {
       $('.place-picks').innerHTML = `<p class="note">${esc(show(T.places))}</p><div class="chips">${picks}</div>`;
     }
     $('.signal-banner').hidden = !state.stopped;
-    $('.signal-banner').textContent = '🔴 ' + show(gpsActive ? T.stoppedLive : T.signal);
+    $('.signal-banner').textContent = '🔴 ' + show(stopFromGps ? T.stoppedLive : T.signal);
     if (cardShown?.type === 'ready' && !state.ready) renderCard(null);
     else renderReady();
   }
@@ -465,6 +465,7 @@ export function driveScreen(root, app) {
   /** Demo buttons: say what happened, or why nothing visible did. */
   async function demoEvent(kind) {
     if (kind === 'break_end') advanceClock(18);
+    if (kind === 'signal') stopFromGps = false;
     const out = await carEvent(kind);
     if (!out || out.end) return;
     const said = Boolean(out.line);
@@ -491,6 +492,7 @@ export function driveScreen(root, app) {
   // ---------- Live GPS (phone) ----------
   let lastKmh = null;
   let gpsActive = false;
+  let stopFromGps = false; // label a stop "GPS" only when GPS detected it, not a demo button
   let stopGps = () => {};
   function startGps() {
     gpsActive = true;
@@ -504,7 +506,7 @@ export function driveScreen(root, app) {
         info.textContent = show(T.gpsOn(kmh));
         if (state?.jam?.live) $('.jam-banner').textContent = '🚦 ' + show(T.jamLive(kmh));
         for (const e of events) {
-          if (e === 'stop') carEvent('signal');
+          if (e === 'stop') { stopFromGps = true; carEvent('signal'); }
           if (e === 'move') carEvent('moving');
           if (e === 'jam_on') setJam(true, 'gps');
           if (e === 'jam_off') setJam(false, 'gps');

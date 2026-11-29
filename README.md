@@ -6,6 +6,8 @@ In India the friend in the passenger seat is the one who says *"jaane de yaar"* 
 
 > After a one-time setup (done by voice too), everything is spoken. Typing is always optional.
 
+**Try it live:** https://traffic-saathi.onrender.com (Chrome or Edge; free hosting, so the first visit after a quiet spell can take up to a minute to wake up). Each browser gets its own private data.
+
 ## Run it: one command, no keys
 
 ```bash

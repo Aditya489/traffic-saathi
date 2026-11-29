@@ -66,7 +66,9 @@ const T = {
   demoJamOff: L('Jam off.', 'जाम ऑफ़।', 'Jam off.'),
   demoGpsOn: L('📡 Live GPS on. Phone pe chalti gaadi mein kaam karega; laptop pe speed nahi milti, isliye yahan kuch nahi hoga.', '📡 लाइव GPS ऑन। फ़ोन पे चलती गाड़ी में काम करेगा; लैपटॉप पे स्पीड नहीं मिलती, इसलिए यहाँ कुछ नहीं होगा।', '📡 Live GPS on. Works on a phone in a moving car; laptops have no speed, so nothing happens here.'),
   demoGpsOff: L('Live GPS off.', 'लाइव GPS ऑफ़।', 'Live GPS off.'),
-  demoSignalQuiet: L('🔴 Gaadi ruki. Koi message ready nahi hai, isliye Saathi chup hai. Try: "Saathi, Boss ko bol do late" → do baar "umm" → phir Signal pe ruko.', '🔴 गाड़ी रुकी। कोई मैसेज रेडी नहीं है, इसलिए साथी चुप है। ट्राई: "साथी, बॉस को बोल दो लेट" → दो बार "उम्म" → फिर सिग्नल पे रुको।', '🔴 Car stopped. No message is waiting, so Saathi stays quiet. Try: "Saathi, tell Boss I\'m late" → "umm" twice → then Stop at signal.'),
+  demoSignalQuiet: L('🔴 Gaadi ruki. Koi message bhejna baaki nahi hai, isliye Saathi chup hai. Try: "Saathi, Boss ko bol do late" → phir Signal pe ruko.', '🔴 गाड़ी रुकी। कोई मैसेज भेजना बाकी नहीं है, इसलिए साथी चुप है। ट्राई: "साथी, बॉस को बोल दो लेट" → फिर सिग्नल पे रुको।', '🔴 Car stopped. No message is waiting to be sent, so Saathi stays quiet. Try: "Saathi, tell Boss I\'m late" → then Stop at signal.'),
+  demoSignalOffered: L('🔴 Gaadi ruki. Ye message is drive mein pehle hi ek baar offer ho chuka hai; Saathi dobara nahi poochta. Card pe "Bhejo" tap kar sakte ho.', '🔴 गाड़ी रुकी। ये मैसेज इस ड्राइव में पहले ही एक बार ऑफ़र हो चुका है; साथी दोबारा नहीं पूछता। कार्ड पे "भेजो" टैप कर सकते हो।', '🔴 Car stopped. This message was already offered once this drive; Saathi never asks twice. You can tap "Send" on the card.'),
+  demoSignalBusy: L('🔴 Gaadi ruki. Abhi ek zaroori sawaal khula hai (call, choice ya SOS), isliye Saathi beech mein nahi bolta.', '🔴 गाड़ी रुकी। अभी एक ज़रूरी सवाल खुला है (कॉल, चॉइस या SOS), इसलिए साथी बीच में नहीं बोलता।', '🔴 Car stopped. An important question is open (a call, a choice or SOS), so Saathi doesn\'t interrupt.'),
   demoMoving: L('🟢 Gaadi chal padi. Signal wala card (agar tha) hat gaya.', '🟢 गाड़ी चल पड़ी। सिग्नल वाला कार्ड (अगर था) हट गया।', '🟢 Moving again. The signal card (if any) is gone.'),
   demoAwayNoDest: L('↩️ Pehle destination set karo (jaise "office"), tabhi Saathi poochega.', '↩️ पहले डेस्टिनेशन सेट करो (जैसे "ऑफिस"), तभी साथी पूछेगा।', '↩️ Set a destination first (like "office"), then Saathi will ask.'),
   demoAwayAsked: L('↩️ Saathi is drive mein pehle hi pooch chuka hai (dobara nahi poochta), ya abhi koi aur sawaal khula hai.', '↩️ साथी इस ड्राइव में पहले ही पूछ चुका है (दोबारा नहीं पूछता), या अभी कोई और सवाल खुला है।', "↩️ Saathi already asked once this drive (it never asks twice), or another question is open."),
@@ -376,11 +378,12 @@ export function driveScreen(root, app) {
         // Browsers may stop early on silence; keep the window open the full 8 seconds.
         const until = Date.now() + 8000;
         let h = null;
-        while (alive && mode === 'open' && !h && !micProblem && Date.now() < until - 300) {
+        while (alive && mode === 'open' && !h && !micProblem && !proactive && Date.now() < until - 300) { // a signal offer or check-in speaks first
           h = await safeListen({ silenceMs: Math.max(1000, until - Date.now()) });
         }
         if (!alive) return;
         if (mode !== 'open') continue; // a tap took over
+        if (!h && proactive) continue; // Saathi has something new to say: say it, don't cancel anything
         if (!h && sosOpen()) continue; // keep listening during an emergency
         if (!h) {
           // 8 seconds of silence cancels the question quietly.
@@ -466,7 +469,7 @@ export function driveScreen(root, app) {
     if (!out || out.end) return;
     const said = Boolean(out.line);
     const msg = {
-      signal: said ? null : T.demoSignalQuiet,
+      signal: said ? null : { already_offered: T.demoSignalOffered, busy: T.demoSignalBusy }[out.reason] || T.demoSignalQuiet,
       moving: T.demoMoving,
       away: said ? null : (state?.dest ? T.demoAwayAsked : T.demoAwayNoDest),
       break_start: null,

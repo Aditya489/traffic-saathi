@@ -283,3 +283,32 @@ test('Devanagari digits: rating "५" and "२० मिनट"', async () => {
   const late = await talk({ sessionId: 'digits', text: 'बॉस को बता दो २० मिनट लेट', now: WED_AM });
   assert.match(late.card.body, /20 min late/);
 });
+
+test('signal stop offers a preview still waiting for "haan", and a ready card over a music offer', async () => {
+  await drivingSession('sig2');
+  await talk({ sessionId: 'sig2', text: 'Saathi boss ko bol do late', now: WED_AM });
+  const sig = await driveEvent({ sessionId: 'sig2', type: 'signal', now: WED_AM });
+  assert.match(sig.line.r, /Signal pe ruke ho\. Rahul Mehta wala message ready hai, ab bhejoon\?/);
+  const sent = await talk({ sessionId: 'sig2', text: 'haan', now: WED_AM });
+  assert.equal(sent.card.type, 'sent');
+
+  // Ready card, then a music offer is open: the signal still offers the message.
+  await drivingSession('sig3');
+  await talk({ sessionId: 'sig3', text: 'ko bata do late', now: WED_AM });
+  await talk({ sessionId: 'sig3', text: 'hmm', now: WED_AM });
+  await talk({ sessionId: 'sig3', text: 'zzz', now: WED_AM });
+  const vent = await talk({ sessionId: 'sig3', text: 'phir jam! auto wala cut maar gaya', now: WED_AM });
+  assert.ok(vent.followUp); // music offer open
+  const sig3 = await driveEvent({ sessionId: 'sig3', type: 'signal', now: WED_AM });
+  assert.match(sig3.line.r, /ab bhejoon\?/);
+  await talk({ sessionId: 'sig3', text: 'nahi', now: WED_AM });
+  // Asked once: the next stop explains why it stays quiet.
+  await driveEvent({ sessionId: 'sig3', type: 'moving', now: WED_AM });
+  const again = await driveEvent({ sessionId: 'sig3', type: 'signal', now: WED_AM });
+  assert.equal(again.line, undefined);
+  assert.equal(again.reason, 'nothing'); // card was removed when the car moved
+
+  // Nothing waiting at all.
+  await drivingSession('sig4');
+  assert.equal((await driveEvent({ sessionId: 'sig4', type: 'signal', now: WED_AM })).reason, 'nothing');
+});

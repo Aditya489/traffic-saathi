@@ -710,15 +710,24 @@ export async function driveEvent({ sessionId, type, on, source, kmh, now = new D
     return withState({ line: T.checkin, expect: true });
   }
   if (type === 'signal') {
-    // Car stopped (GPS speed ~0 near a signal). A ready message is offered once, by voice.
+    // Car stopped (GPS speed ~0 near a signal): a safer moment to offer a waiting message, once, by voice.
     s.stopped = true;
-    if (s.ready && !s.ready.offered && !s.pending) {
+    const offer = (contactId, body, minutes) => {
+      s.pending = { type: 'send', contactId, body, minutes, tries: 0, atSignal: true };
+      const c = db().contacts.find((x) => x.id === contactId);
+      return withState({ line: T.signalOffer(c ? contactLine(c) : L('', '', '')), expect: true, card: cardFor('ready', contactId, body, { atSignal: true }) });
+    };
+    // 1. A preview still waiting for "haan" (e.g. "Boss ko bol do late" with no answer yet).
+    if (s.pending?.type === 'send' && !s.pending.atSignal) return offer(s.pending.contactId, s.pending.body, s.pending.minutes);
+    // 2. A ready card kept after Saathi couldn't hear. Small open questions (music offer,
+    //    jam check-in, break chat, heading away) give way; calls, choices and SOS don't.
+    const minor = ['music_offer', 'checkin', 'break_chat', 'away'];
+    if (s.ready && !s.ready.offered && (!s.pending || minor.includes(s.pending.type))) {
       s.ready.offered = true;
-      s.pending = { type: 'send', contactId: s.ready.contactId, body: s.ready.body, minutes: null, tries: 0, atSignal: true };
-      const c = db().contacts.find((x) => x.id === s.ready.contactId);
-      return withState({ line: T.signalOffer(c ? contactLine(c) : L('', '', '')), expect: true, card: cardFor('ready', s.ready.contactId, s.ready.body, { atSignal: true }) });
+      return offer(s.ready.contactId, s.ready.body, null);
     }
-    return withState();
+    const reason = s.ready?.offered ? 'already_offered' : s.ready || s.pending ? 'busy' : 'nothing';
+    return withState({ reason });
   }
   if (type === 'moving') {
     s.stopped = false;

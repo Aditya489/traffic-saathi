@@ -16,7 +16,7 @@ const json = async (method, url, body) => (await fetch(base + url, {
 })).json();
 
 async function waitForServer() {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 200; i++) { // up to 20 s: test files run in parallel
     try {
       if ((await fetch(`${base}/api/health`)).ok) return;
     } catch {}

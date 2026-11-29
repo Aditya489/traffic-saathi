@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, resetAll } from './store.js';
+import { db, resetAll, asVisitor } from './store.js';
 import { snapshot } from './traffic.js';
 import { smsConfigured } from './messaging.js';
 import { claudeConfigured } from './llm.js';
@@ -21,6 +21,8 @@ function clockFrom(body) {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(express.json({ limit: '100kb' }));
+// Each browser's random visitor id picks its own private data store.
+app.use((req, _res, next) => asVisitor(req.get('X-Saathi-User'), next));
 app.use(express.static(path.join(here, '..', 'public')));
 
 // Which optional services are configured. The UI shows "key not set" for the rest.

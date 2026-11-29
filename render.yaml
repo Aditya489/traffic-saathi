@@ -1,0 +1,11 @@
+# One-click deploy on Render (free plan): New + > Blueprint > pick this repo.
+# Uses the same Dockerfile as `docker compose up`; no API keys needed.
+services:
+  - type: web
+    name: traffic-saathi
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
